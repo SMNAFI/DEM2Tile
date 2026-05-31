@@ -461,7 +461,7 @@
 
                             <!-- Drag & Drop Zone -->
                             <Grid Grid.Row="1" AllowDrop="True" PreviewDragEnter="DropZone_DragEnter" PreviewDragLeave="DropZone_DragLeave" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop">
-                                <ListBox x:Name="TifFilesListBox" Style="{StaticResource DarkListBox}" AllowDrop="True" PreviewDragEnter="TifFilesListBox_DragOver" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop"/>
+                                <ListBox x:Name="TifFilesListBox" Style="{StaticResource DarkListBox}" AllowDrop="True" PreviewDragEnter="TifFilesListBox_DragOver" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop" SelectionChanged="TifFilesListBox_SelectionChanged"/>
 
                                 <!-- Empty placeholder text -->
                                 <StackPanel x:Name="PlaceholderPanel" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
@@ -469,10 +469,17 @@
                                     <TextBlock Text="or click Add Files below" FontSize="11" Foreground="#3f3f46" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 </StackPanel>
 
-                                <!-- Drag-over glow overlay -->
+                                <!-- Drag-over glow overlay: accepted -->
                                 <Border x:Name="DragOverlayBorder" BorderBrush="#6366f1" BorderThickness="2" CornerRadius="6" Background="#0d0d2a" Opacity="0" IsHitTestVisible="False">
                                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                         <TextBlock Text="⬇  Drop .tif files here" FontSize="15" FontWeight="SemiBold" Foreground="#818cf8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Drag-over glow overlay: rejected (red) -->
+                                <Border x:Name="DragRejectOverlayBorder" BorderBrush="#ef4444" BorderThickness="2" CornerRadius="6" Background="#1a0a0a" Opacity="0" IsHitTestVisible="False">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock Text="✕  Only .tif / .tiff files" FontSize="15" FontWeight="SemiBold" Foreground="#f87171" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                             </Grid>

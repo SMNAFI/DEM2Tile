@@ -51,23 +51,63 @@ namespace DEM2Tile
         #region Drag and Drop Glow Feedback
 
         private int _dragEnterCount = 0; // guard against child element re-fire
+        private bool _lastDragWasRejected = false;
+
+        private bool IsDragAcceptable(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return false;
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length == 0) return false;
+            return files.Any(f =>
+            {
+                string ext = Path.GetExtension(f).ToLower();
+                return ext == ".tif" || ext == ".tiff";
+            });
+        }
+
+        private bool IsDragAllBad(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return true;
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length == 0) return true;
+            return files.All(f =>
+            {
+                string ext = Path.GetExtension(f).ToLower();
+                return ext != ".tif" && ext != ".tiff";
+            });
+        }
 
         private void DropZone_DragEnter(object sender, DragEventArgs e)
         {
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop) || _isProcessing) return;
+            if (_isProcessing) return;
             _dragEnterCount++;
             if (_dragEnterCount == 1)
-                AnimateDragOverlay(true);
+            {
+                bool rejected = IsDragAllBad(e);
+                _lastDragWasRejected = rejected;
+                if (rejected)
+                {
+                    AnimateDragOverlay(false);
+                    AnimateDragRejectOverlay(true);
+                }
+                else
+                {
+                    AnimateDragRejectOverlay(false);
+                    AnimateDragOverlay(true);
+                }
+            }
         }
 
         private void DropZone_DragLeave(object sender, DragEventArgs e)
         {
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop) || _isProcessing) return;
+            if (_isProcessing) return;
             _dragEnterCount--;
             if (_dragEnterCount <= 0)
             {
                 _dragEnterCount = 0;
                 AnimateDragOverlay(false);
+                AnimateDragRejectOverlay(false);
+                _lastDragWasRejected = false;
             }
         }
 
@@ -82,14 +122,31 @@ namespace DEM2Tile
             DragOverlayBorder.BeginAnimation(OpacityProperty, anim);
         }
 
+        private void AnimateDragRejectOverlay(bool show)
+        {
+            var anim = new DoubleAnimation
+            {
+                To = show ? 1.0 : 0.0,
+                Duration = TimeSpan.FromMilliseconds(140),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            DragRejectOverlayBorder.BeginAnimation(OpacityProperty, anim);
+        }
+
         #endregion
 
         #region Drag and Drop / Files Management
 
         private void TifFilesListBox_DragOver(object sender, DragEventArgs e)
         {
-            e.Effects = (e.Data.GetDataPresent(DataFormats.FileDrop) && !_isProcessing)
-                ? DragDropEffects.Copy : DragDropEffects.None;
+            if (_isProcessing)
+            {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
+            e.Effects = IsDragAcceptable(e) ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
@@ -97,21 +154,34 @@ namespace DEM2Tile
         {
             _dragEnterCount = 0;
             AnimateDragOverlay(false);
+            AnimateDragRejectOverlay(false);
 
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && !_isProcessing)
+            if (_isProcessing || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+
+            string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
+
+            var rejected = files.Where(f =>
             {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                foreach (string file in files)
-                {
-                    string ext = Path.GetExtension(file).ToLower();
-                    if ((ext == ".tif" || ext == ".tiff") && !TifFilesListBox.Items.Contains(file))
-                    {
-                        TifFilesListBox.Items.Add(file);
-                    }
-                }
-                UpdateFileControls();
-                e.Handled = true;
-            }
+                string ext = Path.GetExtension(f).ToLower();
+                return ext != ".tif" && ext != ".tiff";
+            }).ToList();
+
+            var accepted = files.Where(f =>
+            {
+                string ext = Path.GetExtension(f).ToLower();
+                return (ext == ".tif" || ext == ".tiff") && !TifFilesListBox.Items.Contains(f);
+            }).ToList();
+
+            foreach (var file in accepted)
+                TifFilesListBox.Items.Add(file);
+
+            UpdateFileControls();
+            e.Handled = true;
+        }
+
+        private void TifFilesListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            RemoveButton.IsEnabled = TifFilesListBox.SelectedItems.Count > 0 && !_isProcessing;
         }
 
         private void AddFiles_Click(object sender, RoutedEventArgs e)
@@ -185,12 +255,6 @@ namespace DEM2Tile
 
         #endregion
 
-
-        private void GenerateButton_Click(object sender, RoutedEventArgs e)
-        {
-
-        }
-
         #region Actions & Alert Links
 
         private void DownloadPython_Click(object sender, RoutedEventArgs e) => OpenUrl("https://www.python.org/downloads/");
@@ -233,5 +297,10 @@ namespace DEM2Tile
         }
 
         #endregion
+
+        private void GenerateButton_Click(object sender, RoutedEventArgs e)
+        {
+
+        }
     }
 }
