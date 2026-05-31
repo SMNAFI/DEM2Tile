@@ -1,4 +1,9 @@
-﻿using System.Windows;
+﻿using Microsoft.Win32;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Documents;
+using System.Windows.Media.Animation;
 
 namespace DEM2Tile
 {
@@ -7,6 +12,8 @@ namespace DEM2Tile
     /// </summary>
     public partial class MainWindow : Window
     {
+        private bool _isProcessing = false;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -38,6 +45,192 @@ namespace DEM2Tile
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+        #endregion
+
+        #region Drag and Drop Glow Feedback
+
+        private int _dragEnterCount = 0; // guard against child element re-fire
+
+        private void DropZone_DragEnter(object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop) || _isProcessing) return;
+            _dragEnterCount++;
+            if (_dragEnterCount == 1)
+                AnimateDragOverlay(true);
+        }
+
+        private void DropZone_DragLeave(object sender, DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop) || _isProcessing) return;
+            _dragEnterCount--;
+            if (_dragEnterCount <= 0)
+            {
+                _dragEnterCount = 0;
+                AnimateDragOverlay(false);
+            }
+        }
+
+        private void AnimateDragOverlay(bool show)
+        {
+            var anim = new DoubleAnimation
+            {
+                To = show ? 1.0 : 0.0,
+                Duration = TimeSpan.FromMilliseconds(140),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            DragOverlayBorder.BeginAnimation(OpacityProperty, anim);
+        }
+
+        #endregion
+
+        #region Drag and Drop / Files Management
+
+        private void TifFilesListBox_DragOver(object sender, DragEventArgs e)
+        {
+            e.Effects = (e.Data.GetDataPresent(DataFormats.FileDrop) && !_isProcessing)
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void TifFilesListBox_Drop(object sender, DragEventArgs e)
+        {
+            _dragEnterCount = 0;
+            AnimateDragOverlay(false);
+
+            if (e.Data.GetDataPresent(DataFormats.FileDrop) && !_isProcessing)
+            {
+                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
+                foreach (string file in files)
+                {
+                    string ext = Path.GetExtension(file).ToLower();
+                    if ((ext == ".tif" || ext == ".tiff") && !TifFilesListBox.Items.Contains(file))
+                    {
+                        TifFilesListBox.Items.Add(file);
+                    }
+                }
+                UpdateFileControls();
+                e.Handled = true;
+            }
+        }
+
+        private void AddFiles_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog
+            {
+                Filter = "GeoTIFF maps (*.tif;*.tiff)|*.tif;*.tiff|All files (*.*)|*.*",
+                Multiselect = true,
+                Title = "Select Input Elevation GeoTIFF Files"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                foreach (string file in dlg.FileNames)
+                    if (!TifFilesListBox.Items.Contains(file))
+                        TifFilesListBox.Items.Add(file);
+                UpdateFileControls();
+            }
+        }
+
+        private void RemoveFiles_Click(object sender, RoutedEventArgs e)
+        {
+            var selected = TifFilesListBox.SelectedItems.Cast<object>().ToList();
+            foreach (var item in selected)
+                TifFilesListBox.Items.Remove(item);
+            UpdateFileControls();
+        }
+
+        private void ClearAll_Click(object sender, RoutedEventArgs e)
+        {
+            TifFilesListBox.Items.Clear();
+            UpdateFileControls();
+        }
+
+        private void UpdateFileControls()
+        {
+            bool hasItems = TifFilesListBox.Items.Count > 0;
+            PlaceholderPanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
+            RemoveButton.IsEnabled = hasItems && TifFilesListBox.SelectedItems.Count > 0 && !_isProcessing;
+        }
+
+        #endregion
+
+        #region UI Handlers & Parameters
+
+        private void ZoomSliders_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (MinZoomSlider == null || MaxZoomSlider == null) return;
+            if (MinZoomSlider.Value > MaxZoomSlider.Value)
+            {
+                if (sender == MinZoomSlider) MaxZoomSlider.Value = MinZoomSlider.Value;
+                else MinZoomSlider.Value = MaxZoomSlider.Value;
+            }
+        }
+
+        private void BrowseGdal_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFolderDialog { Title = "Select GDAL Installation Bin Directory" };
+            if (dialog.ShowDialog() == true)
+            {
+                GdalPathTextBox.Text = dialog.FolderName;
+                // TODO: Verify GDAL
+            }
+        }
+
+        private void BrowseTarget_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFolderDialog { Title = "Select Output Destination Folder" };
+            if (dialog.ShowDialog() == true)
+                TargetDirTextBox.Text = dialog.FolderName;
+        }
+
+        #endregion
+
+
+        private void GenerateButton_Click(object sender, RoutedEventArgs e)
+        {
+
+        }
+
+        #region Actions & Alert Links
+
+        private void DownloadPython_Click(object sender, RoutedEventArgs e) => OpenUrl("https://www.python.org/downloads/");
+        private void DownloadOsgeo_Click(object sender, RoutedEventArgs e) => OpenUrl("https://trac.osgeo.org/osgeo4w/");
+        private void DownloadGisInternals_Click(object sender, RoutedEventArgs e) => OpenUrl("https://www.gisinternals.com/");
+
+        private void CopyLogs_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var range = new TextRange(LogConsoleTextBox.Document.ContentStart, LogConsoleTextBox.Document.ContentEnd);
+                Clipboard.SetText(range.Text);
+                MessageBox.Show("Console output copied to clipboard.", "Copied", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to copy logs: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ClearLogs_Click(object sender, RoutedEventArgs e)
+        {
+            LogConsoleTextBox.Document.Blocks.Clear();
+        }
+
+        private void OpenUrl(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = url,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Could not open web link: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
 
         #endregion
     }

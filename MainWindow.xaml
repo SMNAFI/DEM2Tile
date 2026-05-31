@@ -70,9 +70,282 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Modern Fonts & Styles -->
+        <Style TargetType="TextBlock" x:Key="HeaderTitle">
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#ffffff"/>
+        </Style>
+
+        <Style TargetType="TextBlock" x:Key="HeaderSubtitle">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#a1a1aa"/>
+        </Style>
+
+        <!-- Custom Buttons -->
+        <Style TargetType="Button" x:Key="PrimaryButton">
+            <Setter Property="Background" Value="#6366f1"/>
+            <Setter Property="Foreground" Value="#ffffff"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="15,10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#4f46e5"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="#27272a"/>
+                    <Setter Property="Foreground" Value="#71717a"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="Button" x:Key="SecondaryButton">
+            <Setter Property="Background" Value="#27272a"/>
+            <Setter Property="Foreground" Value="#e4e4e7"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="#3f3f46"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3f3f46"/>
+                    <Setter Property="BorderBrush" Value="#52525b"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="#18181b"/>
+                    <Setter Property="Foreground" Value="#52525b"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="Button" x:Key="DangerButton">
+            <Setter Property="Background" Value="#271c1c"/>
+            <Setter Property="Foreground" Value="#f87171"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="#7f1d1d"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#7f1d1d"/>
+                    <Setter Property="Foreground" Value="#ffffff"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Custom TextBoxes -->
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#18181b"/>
+            <Setter Property="Foreground" Value="#f4f4f5"/>
+            <Setter Property="BorderBrush" Value="#27272a"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="SelectionBrush" Value="#6366f1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5">
+                            <ScrollViewer x:Name="PART_ContentHost"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="#3f3f46"/>
+                </Trigger>
+                <Trigger Property="IsFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="#6366f1"/>
+                    <Setter Property="Background" Value="#202025"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Custom ListBox Style -->
+        <Style TargetType="ListBox" x:Key="DarkListBox">
+            <Setter Property="Background" Value="#141417"/>
+            <Setter Property="BorderBrush" Value="#27272a"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="10,8"/>
+                        <Setter Property="Foreground" Value="#e4e4e7"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        <Setter Property="BorderBrush" Value="#1d1d21"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#202024"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#2e2e38"/>
+                                <Setter Property="Foreground" Value="#ffffff"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Custom Progress Bar -->
+        <Style TargetType="ProgressBar" x:Key="CustomProgressBar">
+            <Setter Property="Background" Value="#18181b"/>
+            <Setter Property="BorderBrush" Value="#27272a"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#6366f1"/>
+            <Setter Property="Height" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <Grid x:Name="PART_Track">
+                                <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="5" HorizontalAlignment="Left"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sliders -->
+        <Style TargetType="Slider">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TickPlacement" Value="None"/>
+        </Style>
+
+        <!-- GridSplitter style -->
+        <Style TargetType="GridSplitter" x:Key="DarkGridSplitter">
+            <Setter Property="Background" Value="#0f0f12"/>
+            <Setter Property="ShowsPreview" Value="True"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#0f0f12"/>
+                </Trigger>
+                <Trigger Property="IsDragging" Value="True">
+                    <Setter Property="Background" Value="#0f0f12"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Scrollbar Thumb -->
+        <Style x:Key="ScrollBarThumbStyle" TargetType="Thumb"
+       xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="ThumbBorder" Background="#3f3f46" CornerRadius="3" SnapsToDevicePixels="True"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+
+                                <Setter TargetName="ThumbBorder" Property="Background" Value="#52525b"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="ThumbBorder" Property="Background" Value="#52525b"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Vertical ScrollBar -->
+        <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="ScrollBar">
+            <Grid Background="Transparent" Width="6">
+                <Track x:Name="PART_Track" IsDirectionReversed="True">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" IsTabStop="False"/>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb Style="{StaticResource ScrollBarThumbStyle}" Margin="0,2"/>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" IsTabStop="False"/>
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+
+        <!-- Horizontal ScrollBar -->
+        <ControlTemplate x:Key="HorizontalScrollBarTemplate" TargetType="ScrollBar">
+            <Grid Background="Transparent" Height="6">
+                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" IsTabStop="False"/>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb Style="{StaticResource ScrollBarThumbStyle}" Margin="2,0"/>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                        <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" IsTabStop="False"/>
+                    </Track.IncreaseRepeatButton>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+
+        <!-- ScrollBars -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="6"/>
+                    <Setter Property="MinWidth" Value="6"/>
+                    <Setter Property="Template" Value="{StaticResource VerticalScrollBarTemplate}"/>
+                </Trigger>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Height" Value="6"/>
+                    <Setter Property="MinHeight" Value="6"/>
+                    <Setter Property="Template" Value="{StaticResource HorizontalScrollBarTemplate}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
     </Window.Resources>
 
-    <!-- Outer window border shadow/styling -->
+    <!-- Outer window border -->
     <Border Background="#0f0f12" BorderBrush="#2e2e38" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
@@ -103,6 +376,248 @@
                     <Button Style="{StaticResource TitleBarCloseButton}" Content="✕" Click="CloseButton_Click" ToolTip="Close"
                         WindowChrome.IsHitTestVisibleInChrome="True"/>
                 </StackPanel>
+            </Grid>
+
+            <!-- ================= MAIN WINDOW GRID CONTENT ================= -->
+            <Grid Grid.Row="1" Margin="20">
+                <Grid.RowDefinitions>
+                    <!-- Row 0: App Header & Environment Alerts -->
+                    <RowDefinition Height="Auto"/>
+                    <!-- Row 1: Core Form Controls -->
+                    <RowDefinition Height="*" MinHeight="200"/>
+                    <!-- Row 2: Horizontal Splitter -->
+                    <RowDefinition Height="6"/>
+                    <!-- Row 3: Console Logs Output -->
+                    <RowDefinition Height="180" MinHeight="80"/>
+                </Grid.RowDefinitions>
+
+                <!-- ================= ROW 0: HEADER & ALERTS ================= -->
+                <StackPanel Grid.Row="0" Margin="0,0,0,15">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="TerrainRGB Studio" Style="{StaticResource HeaderTitle}"/>
+                            <TextBlock Text="Convert elevation GeoTIFF maps into web-ready TerrainRGB (MBTiles or XYZ tileset)" Style="{StaticResource HeaderSubtitle}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="EnvStatusText" Grid.Column="1" Text="Validating environment..." Foreground="#38bdf8" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Python Missing Alert -->
+                    <Border x:Name="PythonAlertPanel" Background="#331010" BorderBrush="#991b1b" BorderThickness="1" CornerRadius="6" Padding="15,10" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Python Not Found" FontWeight="Bold" Foreground="#f87171"/>
+                                <TextBlock Text="Python is required to run the tiler. Please download and install Python (ensure you check 'Add Python to PATH')." Foreground="#fca5a5" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Download Python" Style="{StaticResource PrimaryButton}" Background="#991b1b" Foreground="#ffffff" Click="DownloadPython_Click" VerticalAlignment="Center" Padding="10,5"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- GDAL Missing Alert -->
+                    <Border x:Name="GdalAlertPanel" Background="#2a1e0b" BorderBrush="#b45309" BorderThickness="1" CornerRadius="6" Padding="15,10" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="GDAL (gdalbuildvrt) Not Found in PATH" FontWeight="Bold" Foreground="#fbbf24"/>
+                                <TextBlock Text="gdalbuildvrt is missing. Please install GDAL, or provide the folder location of your GDAL binaries below." Foreground="#fde047" FontSize="11" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Download OSGeo4W" Style="{StaticResource SecondaryButton}" Background="#3e2b0c" BorderBrush="#b45309" Foreground="#fef08a" Click="DownloadOsgeo_Click" Margin="0,0,8,0"/>
+                                <Button Content="Download GIS Internals" Style="{StaticResource SecondaryButton}" Background="#3e2b0c" BorderBrush="#b45309" Foreground="#fef08a" Click="DownloadGisInternals_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- ================= ROW 1: CORE INTERFACE ================= -->
+                <Grid Grid.Row="1" Margin="0,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" MinWidth="180"/>
+                        <!-- Vertical splitter column -->
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="1.5*" MinWidth="240"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left Box: Files Panel -->
+                    <Border Grid.Column="0" Background="#16161a" BorderBrush="#242428" BorderThickness="1" CornerRadius="8" Padding="15">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="Input GeoTIFF Files" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10"/>
+
+                            <!-- Drag & Drop Zone -->
+                            <Grid Grid.Row="1" AllowDrop="True" PreviewDragEnter="DropZone_DragEnter" PreviewDragLeave="DropZone_DragLeave" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop">
+                                <ListBox x:Name="TifFilesListBox" Style="{StaticResource DarkListBox}" AllowDrop="True" PreviewDragEnter="TifFilesListBox_DragOver" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop"/>
+
+                                <!-- Empty placeholder text -->
+                                <StackPanel x:Name="PlaceholderPanel" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBlock Text="Drag &amp; Drop .tif files here" FontSize="13" Foreground="#52525b" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="or click Add Files below" FontSize="11" Foreground="#3f3f46" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                </StackPanel>
+
+                                <!-- Drag-over glow overlay -->
+                                <Border x:Name="DragOverlayBorder" BorderBrush="#6366f1" BorderThickness="2" CornerRadius="6" Background="#0d0d2a" Opacity="0" IsHitTestVisible="False">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock Text="⬇  Drop .tif files here" FontSize="15" FontWeight="SemiBold" Foreground="#818cf8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <!-- Add / Remove Controls -->
+                            <Grid Grid.Row="2" Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="AddFileButton" Grid.Column="0" Content="Add Files" Style="{StaticResource SecondaryButton}" Click="AddFiles_Click" Margin="0,0,5,0"/>
+                                <Button x:Name="RemoveButton" Grid.Column="1" Content="Remove" Style="{StaticResource DangerButton}" Click="RemoveFiles_Click" Margin="5,0,5,0" IsEnabled="False"/>
+                                <Button x:Name="ClearAllButton" Grid.Column="2" Content="Clear All" Style="{StaticResource SecondaryButton}" Click="ClearAll_Click" Margin="5,0,0,0"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Vertical GridSplitter between Files and Parameters panels -->
+                    <GridSplitter Grid.Column="1"
+                      Style="{StaticResource DarkGridSplitter}"
+                      Width="3"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      ResizeBehavior="PreviousAndNext"
+                      ResizeDirection="Columns"
+                      Cursor="SizeWE"
+                      ToolTip="Drag to resize panels"/>
+
+                    <!-- Right Box: Parameter Controls -->
+                    <Border Grid.Column="2" Background="#16161a" BorderBrush="#242428" BorderThickness="1" CornerRadius="8" Padding="18">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <!-- Parameters Title -->
+                                <TextBlock Text="Parameters" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,15"/>
+
+                                <!-- Sliders Panel -->
+                                <Grid Margin="0,0,0,15">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="15"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Min Zoom Slider -->
+                                    <StackPanel Grid.Column="0">
+                                        <Grid Margin="0,0,0,5">
+                                            <TextBlock Text="{Binding Value, ElementName=MinZoomSlider, StringFormat='Min Zoom: {0:0}'}" FontWeight="Medium"/>
+                                            <TextBlock Text="0" Foreground="#52525b" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Bottom"/>
+                                        </Grid>
+                                        <Slider x:Name="MinZoomSlider" Minimum="0" Maximum="20" Value="0" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZoomSliders_ValueChanged"/>
+                                    </StackPanel>
+
+                                    <!-- Max Zoom Slider -->
+                                    <StackPanel Grid.Column="2">
+                                        <Grid Margin="0,0,0,5">
+                                            <TextBlock Text="{Binding Value, ElementName=MaxZoomSlider, StringFormat='Max Zoom: {0:0}'}" FontWeight="Medium"/>
+                                            <TextBlock Text="20" Foreground="#52525b" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Bottom"/>
+                                        </Grid>
+                                        <Slider x:Name="MaxZoomSlider" Minimum="0" Maximum="20" Value="14" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZoomSliders_ValueChanged"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- GDAL custom directory -->
+                                <TextBlock Text="GDAL Installation Path (Optional)" FontWeight="Medium" Margin="0,0,0,5"/>
+                                <Grid Margin="0,0,0,15">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="GdalPathTextBox" ToolTip="Folder containing gdalbuildvrt.exe. E.g. C:\OSGeo4W\bin"/>
+                                    <Button x:Name="BrowseGDALButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseGdal_Click" Padding="12,5"/>
+                                </Grid>
+
+                                <!-- Output Format Selection -->
+                                <TextBlock Text="Output Format" FontWeight="Medium" Margin="0,0,0,5"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
+                                    <RadioButton x:Name="FormatMbtilesRadio" Content="MBTiles (.mbtiles file)" Foreground="#e4e4e7" IsChecked="True" GroupName="FormatGroup" Margin="0,0,25,0" VerticalAlignment="Center"/>
+                                    <RadioButton x:Name="FormatXyzRadio" Content="XYZ Tileset (Cascading directories /z/x/y.png)" Foreground="#e4e4e7" GroupName="FormatGroup" VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <!-- Target Directory selection -->
+                                <TextBlock Text="Target Directory / Destination" FontWeight="Medium" Margin="0,0,0,5"/>
+                                <Grid Margin="0,0,0,20">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TargetDirTextBox" IsReadOnly="True" ToolTip="Directory to save output files"/>
+                                    <Button x:Name="BrowseDirButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseTarget_Click" Padding="12,5"/>
+                                </Grid>
+
+                                <Separator Background="#242428" Margin="0,0,0,15"/>
+
+                                <!-- Action Button and Progress -->
+                                <Button x:Name="GenerateButton" Content="Generate TerrainRGB Tiles" Style="{StaticResource PrimaryButton}" Click="GenerateButton_Click" Height="42" FontSize="14" Margin="0,0,0,12"/>
+
+                                <Grid Margin="0,0,0,5">
+                                    <TextBlock x:Name="ProgressBarStatusText" Text="Ready" Foreground="#a1a1aa" FontSize="11" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="ProgressPercentageText" Text="0%" Foreground="#a1a1aa" FontSize="11" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                                </Grid>
+                                <ProgressBar x:Name="GenerationProgressBar" Style="{StaticResource CustomProgressBar}" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,5" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <!-- ================= ROW 2: HORIZONTAL SPLITTER ================= -->
+                <GridSplitter Grid.Row="2"
+                  Style="{StaticResource DarkGridSplitter}"
+                  Height="3"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  ResizeBehavior="PreviousAndNext"
+                  ResizeDirection="Rows"
+                  Cursor="SizeNS"
+                  ToolTip="Drag to resize console"/>
+
+                <!-- ================= ROW 3: CONSOLE LOGS ================= -->
+                <Border Grid.Row="3" Background="#0c0c0e" BorderBrush="#242428" BorderThickness="1" CornerRadius="8" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0" Margin="0,0,0,5">
+                            <TextBlock Text="Console Output logs" Foreground="#52525b" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="Copy Logs" Style="{StaticResource SecondaryButton}" FontSize="10" Padding="6,3" Click="CopyLogs_Click" Margin="0,0,6,0"/>
+                                <Button Content="Clear" Style="{StaticResource DangerButton}" FontSize="10" Padding="6,3" Click="ClearLogs_Click"/>
+                            </StackPanel>
+                        </Grid>
+                        <!-- Terminal Monospace Text Box -->
+                        <RichTextBox Grid.Row="1" x:Name="LogConsoleTextBox" Background="Transparent" BorderThickness="0"
+                         FontFamily="Consolas, Courier New" FontSize="11.5" IsReadOnly="True"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                         IsDocumentEnabled="False" Height="Auto">
+                            <RichTextBox.Document>
+                                <FlowDocument LineHeight="16"/>
+                            </RichTextBox.Document>
+                        </RichTextBox>
+                    </Grid>
+                </Border>
             </Grid>
         </Grid>
     </Border>
