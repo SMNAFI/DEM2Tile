@@ -5,9 +5,105 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DEM2Tile"
         mc:Ignorable="d"
-        Title="DEM2Tile" Height="750" Width="1200">
+        Title="DEM2Tile" Height="750" Width="1200"
+        Background="#0f0f12" 
+        Foreground="#f4f4f5"
+        Loaded="Window_Loaded"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize">
 
-    <Grid>
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="32"
+                  ResizeBorderThickness="6"
+                  GlassFrameThickness="1"
+                  UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
 
-    </Grid>
+    <Window.Resources>
+        <!-- Title Bar Buttons -->
+        <Style TargetType="Button" x:Key="TitleBarButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#a1a1aa"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="45"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#27272c"/>
+                    <Setter Property="Foreground" Value="#ffffff"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="Button" x:Key="TitleBarCloseButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#a1a1aa"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="45"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#e81123"/>
+                    <Setter Property="Foreground" Value="#ffffff"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <!-- Outer window border shadow/styling -->
+    <Border Background="#0f0f12" BorderBrush="#2e2e38" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <!-- Title Bar row -->
+                <RowDefinition Height="32"/>
+                <!-- Application content row -->
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Custom Title Bar -->
+            <Grid Grid.Row="0" Background="#16161a">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Window Title -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock Text="DEM2Tile" FontSize="11.5" FontWeight="SemiBold" Foreground="#a1a1aa"/>
+                </StackPanel>
+
+                <!-- Window Action Buttons -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                    <Button Style="{StaticResource TitleBarButton}" Content="─" Click="MinimizeButton_Click" ToolTip="Minimize"
+                        WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Content="▢" Click="MaximizeButton_Click" ToolTip="Maximize"
+                        WindowChrome.IsHitTestVisibleInChrome="True"/>
+                    <Button Style="{StaticResource TitleBarCloseButton}" Content="✕" Click="CloseButton_Click" ToolTip="Close"
+                        WindowChrome.IsHitTestVisibleInChrome="True"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
 </Window>
