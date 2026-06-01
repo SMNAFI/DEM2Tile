@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace DEM2Tile
@@ -12,16 +13,25 @@ namespace DEM2Tile
     /// </summary>
     public partial class MainWindow : Window
     {
+        private bool _isPythonValid = false;
         private bool _isProcessing = false;
+
+        // Log colors
+        private static readonly SolidColorBrush LogColorDefault = new(Color.FromRgb(212, 212, 216)); // #d4d4d8
+        private static readonly SolidColorBrush LogColorError = new(Color.FromRgb(252, 100, 100)); // red
+        private static readonly SolidColorBrush LogColorWarning = new(Color.FromRgb(251, 191, 36));  // amber
+        private static readonly SolidColorBrush LogColorSuccess = new(Color.FromRgb(52, 211, 153));  // green
+        private static readonly SolidColorBrush LogColorInfo = new(Color.FromRgb(129, 140, 248)); // indigo
+        private static readonly SolidColorBrush LogColorMuted = new(Color.FromRgb(82, 82, 91));    // muted
 
         public MainWindow()
         {
             InitializeComponent();
         }
 
-        private void Window_Loaded(object sender, RoutedEventArgs e)
+        private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
-
+            await VerifyEnvironmentAsync();
         }
 
         #region Title Bar Controls
@@ -236,13 +246,33 @@ namespace DEM2Tile
             }
         }
 
-        private void BrowseGdal_Click(object sender, RoutedEventArgs e)
+        private async void BrowseGdal_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFolderDialog { Title = "Select GDAL Installation Bin Directory" };
             if (dialog.ShowDialog() == true)
             {
                 GdalPathTextBox.Text = dialog.FolderName;
-                // TODO: Verify GDAL
+
+                LogToConsole("Verifying GDAL installation...\n", LogColorMuted);
+
+                bool status = await CheckGdalExistsAsync();
+
+                GdalAlertPanel.Visibility = status ? Visibility.Collapsed : Visibility.Visible;
+
+                if (status)
+                {
+                    LogToConsole("GDAL detected successfully.\n", LogColorSuccess);
+                }
+                else
+                {
+                    LogToConsole(
+                        "GDAL executable (gdalbuildvrt.exe) not found in the selected directory.\n",
+                        LogColorError);
+
+                    LogToConsole(
+                        "Please select the GDAL 'bin' folder or install GDAL first.\n",
+                        LogColorWarning);
+                }
             }
         }
 
@@ -298,9 +328,217 @@ namespace DEM2Tile
 
         #endregion
 
+        #region Environment Validation
+
+        private async Task VerifyEnvironmentAsync()
+        {
+            EnvStatusText.Text = "Checking Python...";
+            EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+            PythonAlertPanel.Visibility = Visibility.Collapsed;
+            GdalAlertPanel.Visibility = Visibility.Collapsed;
+
+            _isPythonValid = await CheckCommandExistsAsync("python", "--version");
+            if (!_isPythonValid)
+            {
+                PythonAlertPanel.Visibility = Visibility.Visible;
+                EnvStatusText.Text = "Python Missing";
+                EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                GenerateButton.IsEnabled = false;
+                return;
+            }
+
+            EnvStatusText.Text = "Verifying packages...";
+            bool packagesInstalled = await CheckPythonPackagesAsync();
+            if (!packagesInstalled)
+            {
+                EnvStatusText.Text = "Installing dependencies...";
+                LogToConsole("Python spatial packages (rasterio, rio-rgbify) not found. Starting silent background installation...\n", LogColorWarning);
+
+                bool installSuccess = await RunSilentPackageInstallAsync();
+                if (installSuccess)
+                {
+                    LogToConsole("Python dependencies successfully installed!\n", LogColorSuccess);
+                }
+                else
+                {
+                    LogToConsole("ERROR: Failed to install python packages automatically. Please run 'pip install rasterio rio-rgbify' in an elevated console.\n", LogColorError);
+                    EnvStatusText.Text = "Package error";
+                    EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                    MessageBox.Show("Could not install python dependencies. Please run 'pip install rasterio rio-rgbify' manually.",
+                                    "Dependency Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+
+            EnvStatusText.Text = "Environment Ready";
+            EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129));
+            GenerateButton.IsEnabled = _isPythonValid;
+        }
+
+        private async Task<bool> CheckCommandExistsAsync(string command, string arguments)
+        {
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = command,
+                    Arguments = arguments,
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                process.Start();
+                await process.WaitForExitAsync();
+
+                return process.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private async Task<bool> CheckPythonPackagesAsync()
+        {
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = "python",
+                    Arguments = "-c \"import rasterio, rio_rgbify, mercantile\"",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                process.Start();
+                await process.WaitForExitAsync();
+
+                return process.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private async Task<bool> RunSilentPackageInstallAsync()
+        {
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = "python",
+                    Arguments = "-m pip install rasterio rio-rgbify",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                process.Start();
+                await Task.WhenAll(
+                    PipeStreamToConsoleAsync(process.StandardOutput),
+                    PipeStreamToConsoleAsync(process.StandardError));
+                await process.WaitForExitAsync();
+
+                return process.ExitCode == 0;
+            }
+            catch (Exception ex)
+            {
+                LogToConsole($"Exception during package installer run: {ex.Message}\n", LogColorError);
+                return false;
+            }
+        }
+
+        private async Task<bool> CheckGdalExistsAsync()
+        {
+            string gdalBin = "gdalbuildvrt";
+            string customPath = GdalPathTextBox.Text;
+            if (!string.IsNullOrWhiteSpace(customPath))
+            {
+                string f1 = Path.Combine(customPath, "gdalbuildvrt.exe");
+                string f2 = Path.Combine(customPath, "bin", "gdalbuildvrt.exe");
+                if (File.Exists(f1)) gdalBin = f1;
+                else if (File.Exists(f2)) gdalBin = f2;
+            }
+            try
+            {
+                using var process = new Process();
+                process.StartInfo = new ProcessStartInfo
+                {
+                    FileName = gdalBin,
+                    Arguments = "--version",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                process.Start();
+                await process.WaitForExitAsync();
+
+                return process.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        #endregion
+
         private void GenerateButton_Click(object sender, RoutedEventArgs e)
         {
 
         }
+
+        #region Log
+
+        /// <summary>Appends a colored run to the RichTextBox console.</summary>
+        private void LogToConsole(string text, SolidColorBrush? color = null)
+        {
+            var doc = LogConsoleTextBox.Document;
+            if (doc.Blocks.LastBlock is not Paragraph para)
+            {
+                para = new Paragraph { Margin = new Thickness(0), LineHeight = 16 };
+                doc.Blocks.Add(para);
+            }
+
+            // Split on newlines so each \n starts a new paragraph
+            var parts = text.Split('\n');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i > 0)
+                {
+                    para = new Paragraph { Margin = new Thickness(0), LineHeight = 16 };
+                    doc.Blocks.Add(para);
+                }
+                if (parts[i].Length > 0)
+                {
+                    var run = new Run(parts[i])
+                    {
+                        Foreground = color ?? LogColorDefault
+                    };
+                    para.Inlines.Add(run);
+                }
+            }
+
+            LogConsoleTextBox.ScrollToEnd();
+        }
+
+        private async Task PipeStreamToConsoleAsync(StreamReader reader)
+        {
+            string? line;
+            while ((line = await reader.ReadLineAsync()) != null)
+            {
+                string l = line;
+                _ = Dispatcher.BeginInvoke(() => LogToConsole(l + "\n", LogColorDefault));
+            }
+        }
+
+        #endregion
     }
 }
