@@ -551,7 +551,7 @@
                                         <ColumnDefinition Width="10"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="GdalPathTextBox" ToolTip="Folder containing gdalbuildvrt.exe. E.g. C:\OSGeo4W\bin"/>
+                                    <TextBox x:Name="GdalPathTextBox" LostFocus="GdalPathTextBox_LostFocus" ToolTip="Folder containing gdalbuildvrt.exe. E.g. C:\OSGeo4W\bin"/>
                                     <Button x:Name="BrowseGDALButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseGdal_Click" Padding="12,5"/>
                                 </Grid>
 

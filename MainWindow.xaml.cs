@@ -27,6 +27,7 @@ namespace DEM2Tile
         public MainWindow()
         {
             InitializeComponent();
+            UpdateMaximizeButton();
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -40,18 +41,23 @@ namespace DEM2Tile
 
         private void MaximizeButton_Click(object sender, RoutedEventArgs e)
         {
-            if (WindowState == WindowState.Maximized)
-            {
-                WindowState = WindowState.Normal;
-                MaximizeButton.Content = "▢";
-                MaximizeButton.ToolTip = "Maximize";
-            }
-            else
-            {
-                WindowState = WindowState.Maximized;
-                MaximizeButton.Content = "❐";
-                MaximizeButton.ToolTip = "Restore";
-            }
+            WindowState = WindowState == WindowState.Maximized
+                ? WindowState.Normal
+                : WindowState.Maximized;
+        }
+
+        protected override void OnStateChanged(EventArgs e)
+        {
+            base.OnStateChanged(e);
+            UpdateMaximizeButton();
+        }
+
+        private void UpdateMaximizeButton()
+        {
+            bool isMaximized = WindowState == WindowState.Maximized;
+
+            MaximizeButton.Content = isMaximized ? "❐" : "▢";
+            MaximizeButton.ToolTip = isMaximized ? "Restore" : "Maximize";
         }
 
         private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
@@ -61,7 +67,6 @@ namespace DEM2Tile
         #region Drag and Drop Glow Feedback
 
         private int _dragEnterCount = 0; // guard against child element re-fire
-        private bool _lastDragWasRejected = false;
 
         private bool IsDragAcceptable(DragEventArgs e)
         {
@@ -94,7 +99,6 @@ namespace DEM2Tile
             if (_dragEnterCount == 1)
             {
                 bool rejected = IsDragAllBad(e);
-                _lastDragWasRejected = rejected;
                 if (rejected)
                 {
                     AnimateDragOverlay(false);
@@ -117,7 +121,6 @@ namespace DEM2Tile
                 _dragEnterCount = 0;
                 AnimateDragOverlay(false);
                 AnimateDragRejectOverlay(false);
-                _lastDragWasRejected = false;
             }
         }
 
@@ -160,7 +163,7 @@ namespace DEM2Tile
             e.Handled = true;
         }
 
-        private void TifFilesListBox_Drop(object sender, DragEventArgs e)
+        private async void TifFilesListBox_Drop(object sender, DragEventArgs e)
         {
             _dragEnterCount = 0;
             AnimateDragOverlay(false);
@@ -185,8 +188,8 @@ namespace DEM2Tile
             foreach (var file in accepted)
                 TifFilesListBox.Items.Add(file);
 
-            UpdateFileControls();
             e.Handled = true;
+            await UpdateFileControls();
         }
 
         private void TifFilesListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -194,7 +197,7 @@ namespace DEM2Tile
             RemoveButton.IsEnabled = TifFilesListBox.SelectedItems.Count > 0 && !_isProcessing;
         }
 
-        private void AddFiles_Click(object sender, RoutedEventArgs e)
+        private async void AddFiles_Click(object sender, RoutedEventArgs e)
         {
             var dlg = new OpenFileDialog
             {
@@ -207,29 +210,31 @@ namespace DEM2Tile
                 foreach (string file in dlg.FileNames)
                     if (!TifFilesListBox.Items.Contains(file))
                         TifFilesListBox.Items.Add(file);
-                UpdateFileControls();
+                await UpdateFileControls();
             }
         }
 
-        private void RemoveFiles_Click(object sender, RoutedEventArgs e)
+        private async void RemoveFiles_Click(object sender, RoutedEventArgs e)
         {
             var selected = TifFilesListBox.SelectedItems.Cast<object>().ToList();
             foreach (var item in selected)
                 TifFilesListBox.Items.Remove(item);
-            UpdateFileControls();
+            await UpdateFileControls();
         }
 
-        private void ClearAll_Click(object sender, RoutedEventArgs e)
+        private async void ClearAll_Click(object sender, RoutedEventArgs e)
         {
             TifFilesListBox.Items.Clear();
-            UpdateFileControls();
+            await UpdateFileControls();
         }
 
-        private void UpdateFileControls()
+        private async Task UpdateFileControls()
         {
             bool hasItems = TifFilesListBox.Items.Count > 0;
             PlaceholderPanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
             RemoveButton.IsEnabled = hasItems && TifFilesListBox.SelectedItems.Count > 0 && !_isProcessing;
+
+            await RefreshDependencyStateAsync();
         }
 
         #endregion
@@ -252,28 +257,14 @@ namespace DEM2Tile
             if (dialog.ShowDialog() == true)
             {
                 GdalPathTextBox.Text = dialog.FolderName;
-
-                LogToConsole("Verifying GDAL installation...\n", LogColorMuted);
-
-                bool status = await CheckGdalExistsAsync();
-
-                GdalAlertPanel.Visibility = status ? Visibility.Collapsed : Visibility.Visible;
-
-                if (status)
-                {
-                    LogToConsole("GDAL detected successfully.\n", LogColorSuccess);
-                }
-                else
-                {
-                    LogToConsole(
-                        "GDAL executable (gdalbuildvrt.exe) not found in the selected directory.\n",
-                        LogColorError);
-
-                    LogToConsole(
-                        "Please select the GDAL 'bin' folder or install GDAL first.\n",
-                        LogColorWarning);
-                }
+                await ValidateGdalPathAsync();
             }
+        }
+
+        private async void GdalPathTextBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (RequiresGdal())
+                await ValidateGdalPathAsync();
         }
 
         private void BrowseTarget_Click(object sender, RoutedEventArgs e)
@@ -281,6 +272,27 @@ namespace DEM2Tile
             var dialog = new OpenFolderDialog { Title = "Select Output Destination Folder" };
             if (dialog.ShowDialog() == true)
                 TargetDirTextBox.Text = dialog.FolderName;
+        }
+
+        private async Task ValidateGdalPathAsync()
+        {
+            LogToConsole("Verifying GDAL installation...\n", LogColorMuted);
+
+            bool gdalOk = await CheckGdalExistsAsync();
+
+            GdalAlertPanel.Visibility = gdalOk ? Visibility.Collapsed : Visibility.Visible;
+
+            if (gdalOk)
+            {
+                LogToConsole("GDAL detected successfully.\n", LogColorSuccess);
+            }
+            else
+            {
+                LogToConsole("GDAL executable (gdalbuildvrt.exe) not found in the selected directory.\n", LogColorError);
+                LogToConsole("Please select the GDAL 'bin' folder or install GDAL first.\n", LogColorWarning);
+            }
+
+            UpdateEnvStatusText(gdalOk || !RequiresGdal());
         }
 
         #endregion
@@ -329,6 +341,45 @@ namespace DEM2Tile
         #endregion
 
         #region Environment Validation
+
+        private bool RequiresGdal() => TifFilesListBox.Items.Count > 1;
+
+        private void UpdateEnvStatusText(bool gdalSatisfied)
+        {
+            if (!_isPythonValid) return;
+
+            if (!gdalSatisfied)
+            {
+                EnvStatusText.Text = "GDAL Required — add multiple files needs GDAL";
+                EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)); // amber
+            }
+            else
+            {
+                EnvStatusText.Text = "Environment Ready";
+                EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // green
+            }
+        }
+
+        private async Task RefreshDependencyStateAsync()
+        {
+            // Python has not been validated yet (still in VerifyEnvironmentAsync); skip.
+            if (!_isPythonValid) return;
+
+            bool needsGdal = RequiresGdal();
+
+            if (!needsGdal)
+            {
+                // Single file — GDAL not required. Hide alert and show ready.
+                GdalAlertPanel.Visibility = Visibility.Collapsed;
+                UpdateEnvStatusText(gdalSatisfied: true);
+                return;
+            }
+
+            // Multiple files — check GDAL.
+            bool gdalOk = await CheckGdalExistsAsync();
+            GdalAlertPanel.Visibility = gdalOk ? Visibility.Collapsed : Visibility.Visible;
+            UpdateEnvStatusText(gdalSatisfied: gdalOk);
+        }
 
         private async Task VerifyEnvironmentAsync()
         {
@@ -464,6 +515,11 @@ namespace DEM2Tile
                 string f2 = Path.Combine(customPath, "bin", "gdalbuildvrt.exe");
                 if (File.Exists(f1)) gdalBin = f1;
                 else if (File.Exists(f2)) gdalBin = f2;
+                else
+                {
+                    // Custom path provided but executable not found at either location
+                    return false;
+                }
             }
             try
             {
@@ -490,9 +546,9 @@ namespace DEM2Tile
 
         #endregion
 
-        private void GenerateButton_Click(object sender, RoutedEventArgs e)
+        private async void GenerateButton_Click(object sender, RoutedEventArgs e)
         {
-
+            // TODO: Check all the dependency then proceed with the generation
         }
 
         #region Log
