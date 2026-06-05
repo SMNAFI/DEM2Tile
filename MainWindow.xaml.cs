@@ -1,7 +1,12 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
+using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -548,7 +553,202 @@ namespace DEM2Tile
 
         private async void GenerateButton_Click(object sender, RoutedEventArgs e)
         {
-            // TODO: Check all the dependency then proceed with the generation
+            if (_isProcessing) return;
+
+            if (TifFilesListBox.Items.Count == 0)
+            {
+                MessageBox.Show("Please add at least one input GeoTIFF file (.tif).", "No Input Files", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(TargetDirTextBox.Text))
+            {
+                MessageBox.Show("Please select a target output directory.", "No Output Folder Chosen", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            await SetControlsEnabled(false);
+            LogConsoleTextBox.Document.Blocks.Clear();
+
+            // Show progress UI
+            GenerationProgressBar.Visibility = Visibility.Visible;
+            ProgressBarStatusText.Visibility = Visibility.Visible;
+            GenerationProgressBar.Value = 0;
+            GenerationProgressBar.Maximum = 100;
+            ProgressPercentageText.Visibility = Visibility.Collapsed;
+            ProgressBarStatusText.Text = "Starting execution pipeline...";
+
+            var stopwatch = Stopwatch.StartNew();
+
+            LogToConsole($"--- DEM2Tile Elevation Pipeline Launched: {DateTime.Now} ---\n", LogColorMuted);
+            LogToConsole("Initializing geospatial processing tools...\n", LogColorInfo);
+
+            int minZoom = (int)MinZoomSlider.Value;
+            int maxZoom = (int)MaxZoomSlider.Value;
+            bool isMbtiles = FormatMbtilesRadio.IsChecked == true;
+            string targetDir = TargetDirTextBox.Text;
+            string outputFormat = isMbtiles ? "mbtiles" : "xyz";
+            string destination = isMbtiles ? Path.Combine(targetDir, "output.mbtiles") : targetDir;
+
+            var filesList = TifFilesListBox.Items.Cast<object>().Select(f => $"\"{f}\"").ToList();
+            string filesArgs = string.Join(" ", filesList);
+            string scriptPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "script.py");
+            string gdalArg = !string.IsNullOrWhiteSpace(GdalPathTextBox.Text) ? $"--gdal-dir \"{GdalPathTextBox.Text}\"" : "";
+            string arguments = $"\"{scriptPath}\" --min-zoom {minZoom} --max-zoom {maxZoom} --format {outputFormat} --output \"{destination}\" {gdalArg} {filesArgs}";
+
+            bool pipelineSuccess = false;
+            await Task.Run(async () =>
+            {
+                try
+                {
+                    using var process = new Process();
+                    process.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = "python",
+                        Arguments = arguments,
+                        CreateNoWindow = true,
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    };
+                    process.Start();
+                    await Task.WhenAll(
+                        ReadPipelineStdoutAsync(process.StandardOutput),
+                        ReadPipelineStderrAsync(process.StandardError));
+                    await process.WaitForExitAsync();
+                    pipelineSuccess = process.ExitCode == 0;
+                }
+                catch (Exception ex)
+                {
+                    _ = Dispatcher.BeginInvoke(() =>
+                        LogToConsole($"EXCEPTION: Failed to launch pipeline process: {ex.Message}\n", LogColorError));
+                }
+            });
+
+            stopwatch.Stop();
+            await SetControlsEnabled(true);
+
+            if (pipelineSuccess)
+            {
+                GenerationProgressBar.Value = GenerationProgressBar.Maximum;
+                ProgressPercentageText.Text = "100%";
+                ProgressBarStatusText.Text = "Process finished successfully!";
+                LogToConsole($"Total time elapsed: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", LogColorMuted);
+                LogToConsole("--- Elevation Data Successfully Converted to RGB Terrain Tiles! ---\n", LogColorSuccess);
+                MessageBox.Show($"Elevation Data Successfully Converted to RGB Terrain Tiles!\nOutput: {destination}\nElapsed: {stopwatch.Elapsed.TotalSeconds:F2}s", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                ProgressBarStatusText.Text = "Execution failed.";
+                LogToConsole($"Total time elapsed before failure: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", LogColorMuted);
+                LogToConsole("--- Failed to Convert Elevation Data to RGB Terrain Tiles. Check logs for details. ---\n", LogColorError);
+                MessageBox.Show("Failed to Convert Elevation Data to RGB Terrain Tiles. Check logs for details.", "Execution Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async Task ReadPipelineStdoutAsync(StreamReader reader)
+        {
+            string? line;
+            while ((line = await reader.ReadLineAsync()) != null)
+            {
+                string l = line;
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    var color = ClassifyLogLine(l);
+                    LogToConsole(l + "\n", color);
+                    ParsePipelineOutput(l);
+                });
+            }
+        }
+
+        private async Task ReadPipelineStderrAsync(StreamReader reader)
+        {
+            string? line;
+            while ((line = await reader.ReadLineAsync()) != null)
+            {
+                string l = line;
+                _ = Dispatcher.BeginInvoke(() =>
+                    LogToConsole($"[ERROR] {l}\n", LogColorError));
+            }
+        }
+
+        private static SolidColorBrush ClassifyLogLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return LogColorDefault;
+
+            string lower = line.ToLowerInvariant();
+
+            if (lower.Contains("error") || lower.Contains("exception") || lower.Contains("failed") || lower.Contains("traceback"))
+                return LogColorError;
+
+            if (lower.Contains("warn") || lower.Contains("deprecated") || lower.Contains("missing"))
+                return LogColorWarning;
+
+            if (lower.StartsWith("tile_processed:") || lower.StartsWith("total_tiles:"))
+                return LogColorMuted;
+
+            if (lower.Contains("success") || lower.Contains("completed") || lower.Contains("done") || lower.Contains("finished"))
+                return LogColorSuccess;
+
+            if (lower.StartsWith("---") || lower.StartsWith("compiling") || lower.StartsWith("extracting") || lower.StartsWith("starting") || lower.StartsWith("orchestrat") || lower.StartsWith("reprojecting") || lower.StartsWith("virtual raster"))
+                return LogColorInfo;
+
+            return LogColorDefault;
+        }
+
+        private void ParsePipelineOutput(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return;
+
+            if (line.StartsWith("TOTAL_TILES:"))
+            {
+                var match = Regex.Match(line, @"TOTAL_TILES:\s*(\d+)");
+                if (match.Success && int.TryParse(match.Groups[1].Value, out int total))
+                {
+                    GenerationProgressBar.Maximum = total;
+                    GenerationProgressBar.Value = 0;
+                    ProgressPercentageText.Visibility = Visibility.Visible;
+                    ProgressPercentageText.Text = $"0 / {total} (0%)";
+                    ProgressBarStatusText.Text = "Generating tile packages...";
+                }
+            }
+            else if (line.StartsWith("TILE_PROCESSED:"))
+            {
+                var match = Regex.Match(line, @"TILE_PROCESSED:\s*(\d+)/(\d+)");
+                if (match.Success &&
+                    int.TryParse(match.Groups[1].Value, out int current) &&
+                    int.TryParse(match.Groups[2].Value, out int total))
+                {
+                    GenerationProgressBar.Maximum = total;
+                    GenerationProgressBar.Value = current;
+                    double pct = total > 0 ? (double)current / total * 100.0 : 0;
+                    ProgressPercentageText.Text = $"{current} / {total} ({(int)pct}%)";
+                }
+            }
+            else if (line.StartsWith("Compiling virtual raster"))
+                ProgressBarStatusText.Text = "Building virtual VRT mosaic...";
+            else if (line.StartsWith("Reprojecting"))
+                ProgressBarStatusText.Text = "Reprojecting raster to Web Mercator...";
+            else if (line.StartsWith("Extracting") && line.Contains("tiles to XYZ"))
+                ProgressBarStatusText.Text = "Extracting SQLite tiles to XYZ folders...";
+        }
+
+        private async Task SetControlsEnabled(bool enabled)
+        {
+            _isProcessing = !enabled;
+
+            GenerateButton.IsEnabled = enabled && _isPythonValid;
+            MinZoomSlider.IsEnabled = enabled;
+            MaxZoomSlider.IsEnabled = enabled;
+            GdalPathTextBox.IsEnabled = enabled;
+            FormatMbtilesRadio.IsEnabled = enabled;
+            FormatXyzRadio.IsEnabled = enabled;
+            TargetDirTextBox.IsEnabled = enabled;
+            AddFileButton.IsEnabled = enabled;
+            ClearAllButton.IsEnabled = enabled;
+            BrowseDirButton.IsEnabled = enabled;
+            BrowseGDALButton.IsEnabled = enabled;
+
+            await UpdateFileControls();
         }
 
         #region Log

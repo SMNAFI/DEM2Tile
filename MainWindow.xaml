@@ -1,4 +1,4 @@
-﻿<Window x:Class="DEM2Tile.MainWindow"
+<Window x:Class="DEM2Tile.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -364,7 +364,7 @@
 
                 <!-- Window Title -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <TextBlock Text="DEM2Tile" FontSize="11.5" FontWeight="SemiBold" Foreground="#a1a1aa"/>
+                    <!-- <TextBlock Text="DEM2Tile" FontSize="11.5" FontWeight="SemiBold" Foreground="#a1a1aa"/> -->
                 </StackPanel>
 
                 <!-- Window Action Buttons -->
@@ -399,8 +399,8 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="TerrainRGB Studio" Style="{StaticResource HeaderTitle}"/>
-                            <TextBlock Text="Convert elevation GeoTIFF maps into web-ready TerrainRGB (MBTiles or XYZ tileset)" Style="{StaticResource HeaderSubtitle}" Margin="0,3,0,0"/>
+                            <TextBlock Text="DEM2Tile Studio" Style="{StaticResource HeaderTitle}"/>
+                            <TextBlock Text="Process digital elevation models (DEM) into Mapbox Terrain-RGB tilesets (MBTiles or XYZ)" Style="{StaticResource HeaderSubtitle}" Margin="0,3,0,0"/>
                         </StackPanel>
                         <TextBlock x:Name="EnvStatusText" Grid.Column="1" Text="Validating environment..." Foreground="#38bdf8" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </Grid>
