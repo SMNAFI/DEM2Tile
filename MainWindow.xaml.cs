@@ -547,6 +547,8 @@ namespace DEM2Tile
 
         #endregion
 
+        #region Asynchronous Engine Execution
+
         private async void GenerateButton_Click(object sender, RoutedEventArgs e)
         {
             if (_isProcessing) return;
@@ -746,8 +748,6 @@ namespace DEM2Tile
 
             await UpdateFileControls();
         }
-
-        #region Log
 
         /// <summary>Appends a colored run to the RichTextBox console.</summary>
         private void LogToConsole(string text, SolidColorBrush? color = null)
