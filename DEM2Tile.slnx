@@ -1,4 +1,6 @@
 <Solution>
-  <Project Path="../DEM2Tile.Setup/DEM2Tile.Setup.vdproj" Type="Installer" />
+  <Project Path="../DEM2Tile.Setup/DEM2Tile.Setup.vdproj" Type="Installer">
+    <Build />
+  </Project>
   <Project Path="DEM2Tile.csproj" />
 </Solution>

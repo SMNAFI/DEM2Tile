@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using OSGeo.GDAL;
 
 namespace DEM2Tile
 {
@@ -29,6 +30,16 @@ namespace DEM2Tile
         {
             InitializeComponent();
             UpdateMaximizeButton();
+
+            try
+            {
+                MaxRev.Gdal.Core.GdalBase.ConfigureAll();
+                Gdal.AllRegister();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to initialize GDAL library: {ex.Message}", "GDAL Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -252,48 +263,11 @@ namespace DEM2Tile
             }
         }
 
-        private async void BrowseGdal_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new OpenFolderDialog { Title = "Select GDAL Installation Bin Directory" };
-            if (dialog.ShowDialog() == true)
-            {
-                GdalPathTextBox.Text = dialog.FolderName;
-                await ValidateGdalPathAsync();
-            }
-        }
-
-        private async void GdalPathTextBox_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (RequiresGdal())
-                await ValidateGdalPathAsync();
-        }
-
         private void BrowseTarget_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new OpenFolderDialog { Title = "Select Output Destination Folder" };
             if (dialog.ShowDialog() == true)
                 TargetDirTextBox.Text = dialog.FolderName;
-        }
-
-        private async Task ValidateGdalPathAsync()
-        {
-            LogToConsole("Verifying GDAL installation...\n", LogColorMuted);
-
-            bool gdalOk = await CheckGdalExistsAsync();
-
-            GdalAlertPanel.Visibility = gdalOk ? Visibility.Collapsed : Visibility.Visible;
-
-            if (gdalOk)
-            {
-                LogToConsole("GDAL detected successfully.\n", LogColorSuccess);
-            }
-            else
-            {
-                LogToConsole("GDAL executable (gdalbuildvrt.exe) not found in the selected directory.\n", LogColorError);
-                LogToConsole("Please select the GDAL 'bin' folder or install GDAL first.\n", LogColorWarning);
-            }
-
-            UpdateEnvStatusText(gdalOk || !RequiresGdal());
         }
 
         #endregion
@@ -343,22 +317,12 @@ namespace DEM2Tile
 
         #region Environment Validation
 
-        private bool RequiresGdal() => TifFilesListBox.Items.Count > 1;
-
-        private void UpdateEnvStatusText(bool gdalSatisfied)
+        private void UpdateEnvStatusText()
         {
             if (!_isPythonValid) return;
 
-            if (!gdalSatisfied)
-            {
-                EnvStatusText.Text = "GDAL Required — add multiple files needs GDAL";
-                EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(251, 191, 36)); // amber
-            }
-            else
-            {
-                EnvStatusText.Text = "Environment Ready";
-                EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // green
-            }
+            EnvStatusText.Text = "Environment Ready";
+            EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(16, 185, 129)); // green
         }
 
         private async Task RefreshDependencyStateAsync()
@@ -366,20 +330,7 @@ namespace DEM2Tile
             // Python has not been validated yet (still in VerifyEnvironmentAsync); skip.
             if (!_isPythonValid) return;
 
-            bool needsGdal = RequiresGdal();
-
-            if (!needsGdal)
-            {
-                // Single file — GDAL not required. Hide alert and show ready.
-                GdalAlertPanel.Visibility = Visibility.Collapsed;
-                UpdateEnvStatusText(gdalSatisfied: true);
-                return;
-            }
-
-            // Multiple files — check GDAL.
-            bool gdalOk = await CheckGdalExistsAsync();
-            GdalAlertPanel.Visibility = gdalOk ? Visibility.Collapsed : Visibility.Visible;
-            UpdateEnvStatusText(gdalSatisfied: gdalOk);
+            UpdateEnvStatusText();
         }
 
         private async Task VerifyEnvironmentAsync()
@@ -387,7 +338,6 @@ namespace DEM2Tile
             EnvStatusText.Text = "Checking Python...";
             EnvStatusText.Foreground = new SolidColorBrush(Color.FromRgb(56, 189, 248));
             PythonAlertPanel.Visibility = Visibility.Collapsed;
-            GdalAlertPanel.Visibility = Visibility.Collapsed;
 
             _isPythonValid = await CheckCommandExistsAsync("python", "--version");
             if (!_isPythonValid)
@@ -506,44 +456,6 @@ namespace DEM2Tile
             }
         }
 
-        private async Task<bool> CheckGdalExistsAsync()
-        {
-            string gdalBin = "gdalbuildvrt";
-            string customPath = GdalPathTextBox.Text;
-            if (!string.IsNullOrWhiteSpace(customPath))
-            {
-                string f1 = Path.Combine(customPath, "gdalbuildvrt.exe");
-                string f2 = Path.Combine(customPath, "bin", "gdalbuildvrt.exe");
-                if (File.Exists(f1)) gdalBin = f1;
-                else if (File.Exists(f2)) gdalBin = f2;
-                else
-                {
-                    // Custom path provided but executable not found at either location
-                    return false;
-                }
-            }
-            try
-            {
-                using var process = new Process();
-                process.StartInfo = new ProcessStartInfo
-                {
-                    FileName = gdalBin,
-                    Arguments = "--version",
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                process.Start();
-                await process.WaitForExitAsync();
-
-                return process.ExitCode == 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
 
         #endregion
 
@@ -586,18 +498,47 @@ namespace DEM2Tile
             string targetDir = TargetDirTextBox.Text;
             string outputFormat = isMbtiles ? "mbtiles" : "xyz";
             string destination = isMbtiles ? Path.Combine(targetDir, "output.mbtiles") : targetDir;
-
-            var filesList = TifFilesListBox.Items.Cast<object>().Select(f => $"\"{f}\"").ToList();
-            string filesArgs = string.Join(" ", filesList);
             string scriptPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "script.py");
-            string gdalArg = !string.IsNullOrWhiteSpace(GdalPathTextBox.Text) ? $"--gdal-dir \"{GdalPathTextBox.Text}\"" : "";
-            string arguments = $"\"{scriptPath}\" --min-zoom {minZoom} --max-zoom {maxZoom} --format {outputFormat} --output \"{destination}\" {gdalArg} {filesArgs}";
+
+            string tempWorkspace = Path.Combine(targetDir, "temp_workspace_cs");
+            string tempVrt = Path.Combine(tempWorkspace, "temp_dataset.vrt");
+            string warpedVrt = Path.Combine(tempWorkspace, "temp_warped.vrt");
 
             bool pipelineSuccess = false;
             await Task.Run(async () =>
             {
                 try
                 {
+                    // Clean up and recreate temp workspace
+                    if (Directory.Exists(tempWorkspace))
+                    {
+                        try { Directory.Delete(tempWorkspace, true); } catch {}
+                    }
+                    Directory.CreateDirectory(tempWorkspace);
+
+                    var rawFiles = TifFilesListBox.Dispatcher.Invoke(() =>
+                        TifFilesListBox.Items.Cast<object>().Select(f => f.ToString()!).ToArray()
+                    );
+
+                    if (rawFiles.Length > 1)
+                    {
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("Compiling virtual raster dataset (VRT)...\n", LogColorInfo));
+                        BuildVrt(tempVrt, rawFiles);
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster dataset compiled successfully.\n", LogColorSuccess));
+
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("Reprojecting virtual raster to Web Mercator (EPSG:3857)...\n", LogColorInfo));
+                        WarpToWebMercator(tempVrt, warpedVrt);
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster reprojected successfully.\n", LogColorSuccess));
+                    }
+                    else
+                    {
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("Reprojecting single TIFF to Web Mercator (EPSG:3857)...\n", LogColorInfo));
+                        WarpToWebMercator(rawFiles[0], warpedVrt);
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("TIFF reprojected successfully.\n", LogColorSuccess));
+                    }
+
+                    string arguments = $"\"{scriptPath}\" --min-zoom {minZoom} --max-zoom {maxZoom} --format {outputFormat} --output \"{destination}\" \"{warpedVrt}\"";
+
                     using var process = new Process();
                     process.StartInfo = new ProcessStartInfo
                     {
@@ -618,7 +559,15 @@ namespace DEM2Tile
                 catch (Exception ex)
                 {
                     _ = Dispatcher.BeginInvoke(() =>
-                        LogToConsole($"EXCEPTION: Failed to launch pipeline process: {ex.Message}\n", LogColorError));
+                        LogToConsole($"EXCEPTION: Failed in execution pipeline: {ex.Message}\n", LogColorError));
+                }
+                finally
+                {
+                    // Cleanup workspace files
+                    if (Directory.Exists(tempWorkspace))
+                    {
+                        try { Directory.Delete(tempWorkspace, true); } catch {}
+                    }
                 }
             });
 
@@ -737,14 +686,12 @@ namespace DEM2Tile
             GenerateButton.IsEnabled = enabled && _isPythonValid;
             MinZoomSlider.IsEnabled = enabled;
             MaxZoomSlider.IsEnabled = enabled;
-            GdalPathTextBox.IsEnabled = enabled;
             FormatMbtilesRadio.IsEnabled = enabled;
             FormatXyzRadio.IsEnabled = enabled;
             TargetDirTextBox.IsEnabled = enabled;
             AddFileButton.IsEnabled = enabled;
             ClearAllButton.IsEnabled = enabled;
             BrowseDirButton.IsEnabled = enabled;
-            BrowseGDALButton.IsEnabled = enabled;
 
             await UpdateFileControls();
         }
@@ -788,6 +735,46 @@ namespace DEM2Tile
             {
                 string l = line;
                 _ = Dispatcher.BeginInvoke(() => LogToConsole(l + "\n", LogColorDefault));
+            }
+        }
+
+        private static void BuildVrt(string destVrt, string[] sourceFiles)
+        {
+            using (var options = new GDALBuildVRTOptions(new string[] { }))
+            {
+                using (var ds = Gdal.BuildVRT(destVrt, sourceFiles, options, null, null))
+                {
+                    if (ds == null)
+                    {
+                        throw new Exception("gdalbuildvrt failed to compile dataset.");
+                    }
+                }
+            }
+        }
+
+        private static void WarpToWebMercator(string sourceFile, string destWarpedVrt)
+        {
+            string[] warpArgs = new string[] {
+                "-of", "VRT",
+                "-t_srs", "EPSG:3857",
+                "-r", "bilinear"
+            };
+            using (Dataset srcDs = Gdal.Open(sourceFile, Access.GA_ReadOnly))
+            {
+                if (srcDs == null)
+                {
+                    throw new Exception($"Failed to open source file: {sourceFile}");
+                }
+                using (var options = new GDALWarpAppOptions(warpArgs))
+                {
+                    using (var ds = Gdal.Warp(destWarpedVrt, new Dataset[] { srcDs }, options, null, null))
+                    {
+                        if (ds == null)
+                        {
+                            throw new Exception("gdalwarp failed to reproject dataset.");
+                        }
+                    }
+                }
             }
         }
 

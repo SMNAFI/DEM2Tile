@@ -420,32 +420,15 @@
                         </Grid>
                     </Border>
 
-                    <!-- GDAL Missing Alert -->
-                    <Border x:Name="GdalAlertPanel" Background="#2a1e0b" BorderBrush="#b45309" BorderThickness="1" CornerRadius="6" Padding="15,10" Margin="0,10,0,0" Visibility="Collapsed">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="GDAL (gdalbuildvrt) Not Found in PATH" FontWeight="Bold" Foreground="#fbbf24"/>
-                                <TextBlock Text="gdalbuildvrt is missing. Please install GDAL, or provide the folder location of your GDAL binaries below." Foreground="#fde047" FontSize="11" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="Download OSGeo4W" Style="{StaticResource SecondaryButton}" Background="#3e2b0c" BorderBrush="#b45309" Foreground="#fef08a" Click="DownloadOsgeo_Click" Margin="0,0,8,0"/>
-                                <Button Content="Download GIS Internals" Style="{StaticResource SecondaryButton}" Background="#3e2b0c" BorderBrush="#b45309" Foreground="#fef08a" Click="DownloadGisInternals_Click"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
                 </StackPanel>
 
                 <!-- ================= ROW 1: CORE INTERFACE ================= -->
                 <Grid Grid.Row="1" Margin="0,0,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.2*" MinWidth="180"/>
+                        <ColumnDefinition Width="1.0*" MinWidth="240"/>
                         <!-- Vertical splitter column -->
                         <ColumnDefinition Width="6"/>
-                        <ColumnDefinition Width="1.5*" MinWidth="240"/>
+                        <ColumnDefinition Width="1.0*" MinWidth="240"/>
                     </Grid.ColumnDefinitions>
 
                     <!-- Left Box: Files Panel -->
@@ -514,10 +497,10 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                                 <!-- Parameters Title -->
-                                <TextBlock Text="Parameters" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,15"/>
+                                <TextBlock Text="Parameters" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,20"/>
 
                                 <!-- Sliders Panel -->
-                                <Grid Margin="0,0,0,15">
+                                <Grid Margin="0,0,0,25">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="15"/>
@@ -526,7 +509,7 @@
 
                                     <!-- Min Zoom Slider -->
                                     <StackPanel Grid.Column="0">
-                                        <Grid Margin="0,0,0,5">
+                                        <Grid Margin="0,0,0,8">
                                             <TextBlock Text="{Binding Value, ElementName=MinZoomSlider, StringFormat='Min Zoom: {0:0}'}" FontWeight="Medium"/>
                                             <TextBlock Text="0" Foreground="#52525b" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Bottom"/>
                                         </Grid>
@@ -535,7 +518,7 @@
 
                                     <!-- Max Zoom Slider -->
                                     <StackPanel Grid.Column="2">
-                                        <Grid Margin="0,0,0,5">
+                                        <Grid Margin="0,0,0,8">
                                             <TextBlock Text="{Binding Value, ElementName=MaxZoomSlider, StringFormat='Max Zoom: {0:0}'}" FontWeight="Medium"/>
                                             <TextBlock Text="20" Foreground="#52525b" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Bottom"/>
                                         </Grid>
@@ -543,28 +526,17 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- GDAL custom directory -->
-                                <TextBlock Text="GDAL Installation Path (Optional)" FontWeight="Medium" Margin="0,0,0,5"/>
-                                <Grid Margin="0,0,0,15">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="GdalPathTextBox" LostFocus="GdalPathTextBox_LostFocus" ToolTip="Folder containing gdalbuildvrt.exe. E.g. C:\OSGeo4W\bin"/>
-                                    <Button x:Name="BrowseGDALButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseGdal_Click" Padding="12,5"/>
-                                </Grid>
 
                                 <!-- Output Format Selection -->
-                                <TextBlock Text="Output Format" FontWeight="Medium" Margin="0,0,0,5"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
+                                <TextBlock Text="Output Format" FontWeight="Medium" Margin="0,0,0,8"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,25">
                                     <RadioButton x:Name="FormatMbtilesRadio" Content="MBTiles (.mbtiles file)" Foreground="#e4e4e7" IsChecked="True" GroupName="FormatGroup" Margin="0,0,25,0" VerticalAlignment="Center"/>
                                     <RadioButton x:Name="FormatXyzRadio" Content="XYZ Tileset (Cascading directories /z/x/y.png)" Foreground="#e4e4e7" GroupName="FormatGroup" VerticalAlignment="Center"/>
                                 </StackPanel>
 
                                 <!-- Target Directory selection -->
-                                <TextBlock Text="Target Directory / Destination" FontWeight="Medium" Margin="0,0,0,5"/>
-                                <Grid Margin="0,0,0,20">
+                                <TextBlock Text="Target Directory / Destination" FontWeight="Medium" Margin="0,0,0,8"/>
+                                <Grid Margin="0,0,0,30">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="10"/>
@@ -574,10 +546,10 @@
                                     <Button x:Name="BrowseDirButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseTarget_Click" Padding="12,5"/>
                                 </Grid>
 
-                                <Separator Background="#242428" Margin="0,0,0,15"/>
+                                <Separator Background="#242428" Margin="0,0,0,25"/>
 
                                 <!-- Action Button and Progress -->
-                                <Button x:Name="GenerateButton" Content="Generate TerrainRGB Tiles" Style="{StaticResource PrimaryButton}" Click="GenerateButton_Click" Height="42" FontSize="14" Margin="0,0,0,12"/>
+                                <Button x:Name="GenerateButton" Content="Generate TerrainRGB Tiles" Style="{StaticResource PrimaryButton}" Click="GenerateButton_Click" Height="42" FontSize="14" Margin="0,0,0,20"/>
 
                                 <Grid Margin="0,0,0,5">
                                     <TextBlock x:Name="ProgressBarStatusText" Text="Ready" Foreground="#a1a1aa" FontSize="11" Visibility="Collapsed"/>

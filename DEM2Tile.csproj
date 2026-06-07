@@ -19,4 +19,9 @@
     </None>
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="MaxRev.Gdal.Core" Version="3.13.0.527" />
+    <PackageReference Include="MaxRev.Gdal.WindowsRuntime.Minimal" Version="3.13.0.527" />
+  </ItemGroup>
+
 </Project>

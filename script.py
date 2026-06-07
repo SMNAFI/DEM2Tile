@@ -196,110 +196,33 @@ def extract_mbtiles_to_xyz(mbtiles_path, target_dir):
             
     conn.close()
 
-def find_gdal_binary(binary_name, gdal_dir=None):
-    if gdal_dir:
-        # Check direct folder
-        p1 = os.path.join(gdal_dir, f"{binary_name}.exe")
-        p2 = os.path.join(gdal_dir, f"{binary_name}")
-        # Check bin subfolder
-        p3 = os.path.join(gdal_dir, "bin", f"{binary_name}.exe")
-        p4 = os.path.join(gdal_dir, "bin", f"{binary_name}")
-        for path in [p1, p2, p3, p4]:
-            if os.path.exists(path):
-                return path
-    # Check in PATH
-    resolved = shutil.which(binary_name)
-    if resolved:
-        return resolved
-    return None
-
 def main():
     parser = argparse.ArgumentParser(description="DEM2Tile Geospatial Processing Script")
     parser.add_argument("--min-zoom", type=int, required=True, help="Minimum Zoom Level")
     parser.add_argument("--max-zoom", type=int, required=True, help="Maximum Zoom Level")
     parser.add_argument("--format", choices=["mbtiles", "xyz"], required=True, help="Output Format")
     parser.add_argument("--output", required=True, help="Output target directory (for XYZ) or filepath (for MBTiles)")
-    parser.add_argument("--gdal-dir", default="", help="Custom directory containing GDAL binaries (optional)")
-    parser.add_argument("tiffs", nargs="+", help="Input GeoTIFF file paths")
+    parser.add_argument("tiff", help="Input pre-processed warped GeoTIFF/VRT path")
     
     args = parser.parse_args()
     
-    print("Validating input GeoTIFF files...", flush=True)
-    for tif in args.tiffs:
-        if not validate_tiff(tif):
-            sys.exit(2)
-            
-    # Set up GDAL binary execution paths
-    gdalbuildvrt_bin = find_gdal_binary("gdalbuildvrt", args.gdal_dir)
-    gdalwarp_bin = find_gdal_binary("gdalwarp", args.gdal_dir)
+    print("Validating input GeoTIFF file...", flush=True)
+    if not validate_tiff(args.tiff):
+        sys.exit(2)
                 
     # Set up paths
-    temp_dir = os.path.join(os.path.dirname(args.output) if args.format == "mbtiles" else args.output, "temp_workspace")
+    temp_dir = os.path.join(os.path.dirname(args.output) if args.format == "mbtiles" else args.output, "temp_workspace_py")
     os.makedirs(temp_dir, exist_ok=True)
     
-    temp_vrt = os.path.join(temp_dir, "temp_dataset.vrt")
     temp_mbtiles = os.path.join(temp_dir, "temp_output.mbtiles")
     
     try:
-        input_for_tiler = None
-        
-        if len(args.tiffs) > 1:
-            # Multiple files: gdalbuildvrt is REQUIRED
-            if not gdalbuildvrt_bin:
-                print("ERROR: gdalbuildvrt is required for multiple files but was not found.", file=sys.stderr, flush=True)
-                sys.exit(3)
-                
-            print("Compiling virtual raster dataset (VRT)...", flush=True)
-            vrt_cmd = [gdalbuildvrt_bin, "-resolution", "highest", "-addalpha", temp_vrt] + args.tiffs
-            result = subprocess.run(vrt_cmd, capture_output=True, text=True)
-            if result.returncode != 0:
-                print(f"ERROR: gdalbuildvrt failed with code {result.returncode}.", file=sys.stderr, flush=True)
-                print(result.stderr, file=sys.stderr, flush=True)
-                sys.exit(4)
-            print("Virtual raster dataset compiled successfully.", flush=True)
-            
-            input_for_tiler = temp_vrt
-            
-            # Reproject VRT using gdalwarp if present
-            if gdalwarp_bin:
-                print("Reprojecting virtual raster to Web Mercator (EPSG:3857)...", flush=True)
-                temp_warped_vrt = os.path.join(temp_dir, "temp_warped.vrt")
-                warp_cmd = [gdalwarp_bin, "-t_srs", "EPSG:3857", "-r", "bilinear", "-of", "VRT", temp_vrt, temp_warped_vrt]
-                result = subprocess.run(warp_cmd, capture_output=True, text=True)
-                if result.returncode == 0:
-                    input_for_tiler = temp_warped_vrt
-                    print("Virtual raster reprojected successfully.", flush=True)
-                else:
-                    print(f"Warning: gdalwarp failed with code {result.returncode}. Proceeding with unprojected VRT.", file=sys.stderr, flush=True)
-                    print(result.stderr, file=sys.stderr, flush=True)
-            else:
-                print("Warning: gdalwarp not found. Proceeding with unprojected VRT.", flush=True)
-                
-        else:
-            # Single file
-            input_for_tiler = args.tiffs[0]
-            
-            # Reproject single file using gdalwarp if present
-            if gdalwarp_bin:
-                print("Reprojecting single TIFF to Web Mercator (EPSG:3857)...", flush=True)
-                temp_warped_vrt = os.path.join(temp_dir, "temp_warped.vrt")
-                warp_cmd = [gdalwarp_bin, "-t_srs", "EPSG:3857", "-r", "bilinear", "-of", "VRT", args.tiffs[0], temp_warped_vrt]
-                result = subprocess.run(warp_cmd, capture_output=True, text=True)
-                if result.returncode == 0:
-                    input_for_tiler = temp_warped_vrt
-                    print("TIFF reprojected successfully.", flush=True)
-                else:
-                    print(f"Warning: gdalwarp failed with code {result.returncode}. Proceeding with original TIFF.", file=sys.stderr, flush=True)
-                    print(result.stderr, file=sys.stderr, flush=True)
-            else:
-                print("GDAL not provided/found. Proceeding with direct generation on the original TIFF.", flush=True)
-        
-        # Step 2: Run ProgressRGBTiler to encode DEM to RGB
+        # Run ProgressRGBTiler to encode DEM to RGB
         print("Starting RGB matrix encoding engine (rio-rgbify)...", flush=True)
         
         # Industry standard terrain parameters: base_val = -10000.0, interval = 0.1
         with ProgressRGBTiler(
-            inpath=input_for_tiler,
+            inpath=args.tiff,
             outpath=temp_mbtiles,
             min_z=args.min_zoom,
             max_z=args.max_zoom,
@@ -311,7 +234,7 @@ def main():
             
         print("RGB matrix encoding completed.", flush=True)
         
-        # Step 3: Handle output pathways
+        # Handle output pathways
         if args.format == "mbtiles":
             print(f"Moving compiled MBTiles file to target destination: {args.output}", flush=True)
             if os.path.exists(args.output):

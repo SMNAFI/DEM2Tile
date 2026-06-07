@@ -8,10 +8,10 @@ It supports packaging tiles into a single SQLite-based `.mbtiles` container or w
 
 ## 🌟 Key Features
 
-* **Smart GDAL Orchestration:**
-  * **Multi-file Mosaic Support:** Automatically builds a virtual raster dataset (`gdalbuildvrt`) to compile multiple adjacent GeoTIFFs into a single seamless dataset.
-  * **Web Mercator Reprojection:** Reprojects source files into the web-standard Web Mercator (`EPSG:3857`) projection using `gdalwarp` via high-speed virtual streams (VRT).
-  * **Robust Fallbacks:** Intelligently falls back to original files or unprojected streams if specific GDAL binaries are missing.
+* **Zero-Dependency GDAL Preprocessing:** Fully self-contained GDAL pipeline. Users do not need to install system GDAL binaries, configure path variables, or compile complex setups.
+* **Smart Geospatial Preprocessing:**
+  * **Multi-file Mosaic Support:** Automatically builds a virtual raster dataset (VRT) to compile multiple adjacent GeoTIFFs into a single seamless dataset.
+  * **On-the-Fly Web Mercator Reprojection:** Reprojects source files or the virtual VRT dataset into the web-standard pseudo-Mercator projection (`EPSG:3857`).
 * **Rapid Terrain-RGB Encoding:** Utilizes `rio-rgbify` to encode floating-point elevation values into RGB colors (using the standard formula: $Elevation = -10000 + (R \times 256^2 + G \times 256 + B) \times 0.1$) on a multi-threaded process pool.
 * **Automated Environment Setup:** Automatically detects the system Python installation and handles the background installation of spatial dependency libraries (`rasterio`, `mercantile`, `rio-rgbify`) silently on startup.
 
@@ -23,20 +23,17 @@ The workflow below illustrates the spatial orchestration pipeline executed when 
 
 ```mermaid
 graph TD
-    A[WPF App: Select Files] --> B[Environment Check: Python & GDAL]
+    A[Add GeoTIFFs] --> B[Environment Check: Python]
     B --> C{Multiple Files?}
-    C -- Yes --> D[Run gdalbuildvrt: Compile VRT Mosaic]
+    C -- Yes --> D[Compile VRT Mosaic]
     C -- No --> E[Source TIFF File]
-    D --> F{GDAL Path Provided?}
+    D --> F[Reproject to EPSG:3857 Web Mercator]
     E --> F
-    F -- Yes --> G[Run gdalwarp: Reproject to EPSG:3857 Web Mercator]
-    F -- No --> H[Direct Feed: Original TIFF/VRT]
-    G --> I[Python script.py: ProgressRGBTiler Engine]
-    H --> I
-    I --> J[Tiling & RGB Matrix Encoding: rio-rgbify]
-    J --> K{Output Format Selection}
-    K -- MBTiles --> L[SQLite Database Package: TerrainRGB.mbtiles]
-    K -- XYZ --> M[Cascading Folder Structure: /z/x/y.png]
+    F --> G[Python script.py: ProgressRGBTiler Engine]
+    G --> H[Tiling & RGB Matrix Encoding: rio-rgbify]
+    H --> I{Output Format Selection}
+    I -- MBTiles --> J[SQLite Database Package: output.mbtiles]
+    I -- XYZ --> K[Cascading Folder Structure: /z/x/y.png]
 ```
 
 ---
@@ -46,10 +43,7 @@ graph TD
 Before running the application, make sure your system meets the following requirements:
 
 1. **Python 3.x**: Ensure Python is installed and added to your system `PATH`.
-2. **GDAL Binaries (Optional but Recommended)**: Required for processing multiple files or reprojecting to Web Mercator. You can acquire GDAL by installing:
-   * [OSGeo4W Installer](https://trac.osgeo.org/osgeo4w/)
-   * [GIS Internals GDAL Binaries](https://www.gisinternals.com/)
-   * *Tip: Point the application to your GDAL installation's `bin` folder (e.g. `C:\OSGeo4W\bin`).*
+   * *Note: GDAL bindings are fully embedded inside the .NET WPF desktop application via NuGet. No system-level OSGeo4W or GIS Internals GDAL installation is required.*
 
 ---
 
@@ -75,12 +69,11 @@ dotnet run --project DEM2Tile.csproj
 
 1. **Add Input Files:** Drag and drop your `.tif` or `.tiff` elevation maps directly into the list box, or click the **Add Files** button.
 2. **Configure Zoom Levels:** Use the sliders to define the **Minimum Zoom** and **Maximum Zoom** levels for the output tiles.
-3. **Configure GDAL (Optional):** If GDAL is not in your system environment PATH, browse and select the path to your GDAL binaries folder (e.g. containing `gdalbuildvrt.exe` and `gdalwarp.exe`).
-4. **Select Output Destination:** Choose between **MBTiles** or **XYZ Tileset** format and select your target directory.
-5. **Generate Tiles:** Click **Generate TerrainRGB Tiles**. Monitor progress through the interactive status bar and the terminal console logs.
+3. **Select Output Destination:** Choose between **MBTiles** or **XYZ Tileset** format and select your target directory.
+4. **Generate Tiles:** Click **Generate TerrainRGB Tiles**. Preprocessing (VRT compilation and reprojection) will run instantly inside C#, followed by the Python TerrainRGB tile generator. Monitor progress through the interactive status bar and the terminal console logs.
 
 ---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License.
