@@ -1,140 +1,348 @@
 import argparse
-import sys
+import atexit
+import io
 import os
-import math
 import shutil
 import sqlite3
-import subprocess
-from multiprocessing import Pool
+import sys
+import tempfile
+import time
 import warnings
+from multiprocessing import Pool
 
-# Define a safe excepthook to suppress noisy teardown errors when multiprocessing pool workers exit
-def _safe_excepthook(exctype, value, traceback):
-    if exctype is SystemExit or exctype is KeyboardInterrupt:
-        return
-    if sys is None or exctype is None:
-        return
-    try:
-        sys.__excepthook__(exctype, value, traceback)
-    except Exception:
-        pass
+# Narrow warning suppression for known noisy geospatial deprecations
+warnings.filterwarnings("ignore", category=UserWarning, module="rasterio")
+warnings.filterwarnings("ignore", category=DeprecationWarning, module="rio_rgbify")
 
-sys.excepthook = _safe_excepthook
-
-# Suppress warnings to clean up standard error logs (Mercantile, Rasterio, etc.)
-warnings.filterwarnings("ignore")
-
-# Import rasterio and mercantile
 try:
+    import mercantile
+    import numpy as np
+    from PIL import Image
     import rasterio
     import rasterio.warp
-    
+    from rasterio import transform
+    from rasterio.enums import Resampling
+    from rasterio.warp import reproject
+
     # Monkeypatch transform_bounds to fix newer GDAL/rasterio incompatibility where densify_pts=0 fails
     _orig_transform_bounds = rasterio.warp.transform_bounds
+
     def _patched_transform_bounds(*args, **kwargs):
-        if 'densify_pts' in kwargs and kwargs['densify_pts'] < 2:
-            kwargs['densify_pts'] = 21
+        if "densify_pts" in kwargs and kwargs["densify_pts"] is not None and kwargs["densify_pts"] < 2:
+            kwargs["densify_pts"] = 21
         args_list = list(args)
-        if len(args_list) > 6 and args_list[6] < 2:
+        if len(args_list) > 6 and args_list[6] is not None and args_list[6] < 2:
             args_list[6] = 21
         return _orig_transform_bounds(*args_list, **kwargs)
-        
+
     rasterio.warp.transform_bounds = _patched_transform_bounds
-    
-    from rasterio.warp import transform_bounds
-    import mercantile
+
+    from rio_rgbify.encoders import data_to_rgb
+    from rio_rgbify.mbtiler import RGBTiler, _make_tiles
 except ImportError as e:
-    print(f"ERROR: Missing python package dependency: {str(e)}", file=sys.stderr, flush=True)
+    print(f"ERROR: Missing python package dependency: {e}", file=sys.stderr, flush=True)
     sys.exit(1)
 
-# Import tiler components
-from rio_rgbify.mbtiler import RGBTiler, _main_worker, _make_tiles, _encode_as_png, _encode_as_webp
+
+# Worker process globals (initialized once per worker via _safe_main_worker)
+_worker_src = None
+_worker_args = None
+
+
+def _close_worker_src():
+    """Close worker rasterio dataset cleanly before interpreter shutdown."""
+    global _worker_src
+    if _worker_src is not None:
+        try:
+            _worker_src.close()
+        except Exception:
+            pass
+        _worker_src = None
+
+
+def _safe_main_worker(inpath, g_work_func, g_args):
+    """Initialize rasterio dataset and encoding config in each worker process."""
+    global _worker_src, _worker_args
+    _worker_args = g_args
+    _worker_src = rasterio.open(inpath)
+    atexit.register(_close_worker_src)
+
+
+def _encode_tile_image(rgb_data, image_format):
+    """Encode a (3, H, W) uint8 RGB array to lossless PNG or lossless WebP bytes via Pillow."""
+    # Transpose (3, H, W) -> (H, W, 3)
+    img = Image.fromarray(np.moveaxis(rgb_data, 0, 2), mode="RGB")
+    with io.BytesIO() as buf:
+        if image_format == "webp":
+            img.save(buf, format="WEBP", lossless=True)
+        else:
+            img.save(buf, format="PNG")
+        return buf.getvalue()
+
+
+def _safe_tile_worker(tile):
+    """
+    Reproject a single Web Mercator tile from the open DEM source,
+    clean/clamp NoData values to avoid 24-bit RGB wraparound artifacts,
+    and encode to Terrain-RGB PNG/WebP bytes.
+    """
+    x, y, z = tile
+    tile_size = _worker_args["tile_size"]
+    base_val = _worker_args["base_val"]
+    interval = _worker_args["interval"]
+    nodata_fill = _worker_args["nodata_fill"]
+    image_format = _worker_args["image_format"]
+
+    b = mercantile.xy_bounds(x, y, z)
+    toaffine = transform.from_bounds(b.left, b.bottom, b.right, b.top, tile_size, tile_size)
+
+    # Initialize buffer with NaN so pixels outside DEM bounds never contain random memory
+    out = np.full((tile_size, tile_size), np.nan, dtype=np.float32)
+
+    reproject_kwargs = {
+        "dst_transform": toaffine,
+        "dst_crs": "EPSG:3857",
+        "dst_nodata": np.nan,
+        "resampling": Resampling.bilinear,
+    }
+    if _worker_src.nodata is not None:
+        reproject_kwargs["src_nodata"] = _worker_src.nodata
+
+    reproject(rasterio.band(_worker_src, 1), out, **reproject_kwargs)
+
+    # Replace NaN/Inf with nodata_fill and clamp to valid 24-bit RGB encoding range
+    max_val = base_val + ((256**3) - 1) * interval
+    invalid_mask = ~np.isfinite(out)
+    if np.any(invalid_mask):
+        out[invalid_mask] = nodata_fill
+    np.clip(out, base_val, max_val, out=out)
+
+    rgb = data_to_rgb(out, base_val, interval)
+    return tile, _encode_tile_image(rgb, image_format)
+
 
 class ProgressRGBTiler(RGBTiler):
+    """
+    High-performance Terrain-RGB tiler supporting:
+    - Direct MBTiles output with WAL/batched commits, tile_index, and full MBTiles 1.3 metadata
+    - Direct XYZ directory output without intermediate SQLite storage
+    - Safe multiprocessing teardown and throttled progress reporting
+    """
+
+    def __init__(
+        self,
+        inpath,
+        outpath,
+        min_z,
+        max_z,
+        interval=0.1,
+        base_val=-10000.0,
+        bounding_tile=None,
+        format="png",
+        output_mode="mbtiles",
+        tile_size=512,
+        nodata_fill=0.0,
+        **kwargs,
+    ):
+        super().__init__(
+            inpath=inpath,
+            outpath=outpath,
+            min_z=min_z,
+            max_z=max_z,
+            interval=interval,
+            base_val=base_val,
+            bounding_tile=bounding_tile,
+            format=format,
+            **kwargs,
+        )
+        self.output_mode = output_mode
+        self.run_function = _safe_tile_worker
+        self.global_args = {
+            "base_val": float(base_val),
+            "interval": float(interval),
+            "tile_size": int(tile_size),
+            "nodata_fill": float(nodata_fill),
+            "image_format": self.image_format,
+        }
+        self.pool = None
+
+    def _compute_wgs84_bounds(self, bbox, src_crs):
+        west, south, east, north = rasterio.warp.transform_bounds(
+            src_crs, "EPSG:4326", *bbox, densify_pts=21
+        )
+        # Clamp to valid Web Mercator / WGS84 bounds
+        west = max(-180.0, min(180.0, west))
+        east = max(-180.0, min(180.0, east))
+        south = max(-85.05112878, min(85.05112878, south))
+        north = max(-85.05112878, min(85.05112878, north))
+        return west, south, east, north
+
     def run(self, processes=4):
-        # get the bounding box + crs of the file to tile
         with rasterio.open(self.inpath) as src:
             bbox = list(src.bounds)
             src_crs = src.crs
 
-        # remove the output filepath if it exists
+        if self.bounding_tile is None:
+            tiles = list(_make_tiles(bbox, src_crs, self.min_z, self.max_z))
+            wgs84_bounds = self._compute_wgs84_bounds(bbox, src_crs)
+        else:
+            constrained_bbox = list(mercantile.bounds(self.bounding_tile))
+            tiles = list(_make_tiles(constrained_bbox, "EPSG:4326", self.min_z, self.max_z))
+            wgs84_bounds = tuple(constrained_bbox)
+
+        total_tiles = len(tiles)
+        print(f"TOTAL_TILES: {total_tiles}", flush=True)
+
+        if total_tiles == 0:
+            raise RuntimeError(
+                "No tiles intersect the input DEM extent for the selected zoom range."
+            )
+
+        if self.output_mode == "xyz":
+            return self._run_xyz(tiles, total_tiles, processes)
+        return self._run_mbtiles(tiles, total_tiles, wgs84_bounds, processes)
+
+    def _create_pool(self, processes):
+        if processes <= 1:
+            from riomucho.single_process_pool import MockTub
+
+            return MockTub(
+                _safe_main_worker, (self.inpath, self.run_function, self.global_args)
+            )
+        return Pool(
+            processes,
+            _safe_main_worker,
+            (self.inpath, self.run_function, self.global_args),
+        )
+
+    def _shutdown_pool(self, completed_cleanly):
+        if self.pool is None:
+            return
+        try:
+            if completed_cleanly:
+                self.pool.close()
+                self.pool.join()
+            else:
+                if hasattr(self.pool, "terminate"):
+                    self.pool.terminate()
+                else:
+                    self.pool.close()
+                self.pool.join()
+        finally:
+            self.pool = None
+
+    def _run_xyz(self, tiles, total_tiles, processes):
+        os.makedirs(self.outpath, exist_ok=True)
+        self.pool = self._create_pool(processes)
+        completed_cleanly = False
+        created_dirs = set()
+        last_report = 0.0
+
+        try:
+            processed = 0
+            for tile, contents in self.pool.imap_unordered(self.run_function, tiles):
+                x, y, z = tile
+                z_x_dir = os.path.join(self.outpath, str(z), str(x))
+                if z_x_dir not in created_dirs:
+                    os.makedirs(z_x_dir, exist_ok=True)
+                    created_dirs.add(z_x_dir)
+
+                tile_path = os.path.join(z_x_dir, f"{y}.{self.image_format}")
+                with open(tile_path, "wb") as f:
+                    f.write(contents)
+
+                processed += 1
+                now = time.monotonic()
+                if processed == total_tiles or (now - last_report) >= 0.1:
+                    print(f"TILE_PROCESSED: {processed}/{total_tiles}", flush=True)
+                    last_report = now
+
+            completed_cleanly = True
+        finally:
+            self._shutdown_pool(completed_cleanly)
+        return None
+
+    def _run_mbtiles(self, tiles, total_tiles, wgs84_bounds, processes):
         if os.path.exists(self.outpath):
             os.unlink(self.outpath)
 
-        # create a connection to the mbtiles file
+        west, south, east, north = wgs84_bounds
+        center_lon = (west + east) / 2.0
+        center_lat = (south + north) / 2.0
+        center_zoom = self.min_z
+
         conn = sqlite3.connect(self.outpath)
+        completed_cleanly = False
         try:
             cur = conn.cursor()
+            cur.execute("PRAGMA synchronous = NORMAL;")
+            cur.execute("PRAGMA journal_mode = WAL;")
+            cur.execute("PRAGMA temp_store = MEMORY;")
 
-            # create the tiles table
             cur.execute(
                 "CREATE TABLE tiles "
                 "(zoom_level integer, tile_column integer, "
                 "tile_row integer, tile_data blob);"
             )
-            # create empty metadata
             cur.execute("CREATE TABLE metadata (name text, value text);")
-            conn.commit()
 
-            # populate metadata with required fields
-            cur.execute(
-                "INSERT INTO metadata (name, value) VALUES ('format', ?);",
-                (self.image_format,),
+            metadata_rows = [
+                ("name", os.path.splitext(os.path.basename(self.outpath))[0]),
+                ("description", "Terrain-RGB elevation tiles generated by DEM2Tile"),
+                ("version", "1.0"),
+                ("type", "baselayer"),
+                ("format", self.image_format),
+                ("bounds", f"{west:.6f},{south:.6f},{east:.6f},{north:.6f}"),
+                ("center", f"{center_lon:.6f},{center_lat:.6f},{center_zoom}"),
+                ("minzoom", str(self.min_z)),
+                ("maxzoom", str(self.max_z)),
+            ]
+            cur.executemany(
+                "INSERT INTO metadata (name, value) VALUES (?, ?);",
+                metadata_rows,
             )
-            cur.execute("INSERT INTO metadata (name, value) VALUES ('name', '');")
-            cur.execute("INSERT INTO metadata (name, value) VALUES ('description', '');")
-            cur.execute("INSERT INTO metadata (name, value) VALUES ('version', '1');")
-            cur.execute("INSERT INTO metadata (name, value) VALUES ('type', 'baselayer');")
             conn.commit()
 
-            if processes == 1:
-                from riomucho.single_process_pool import MockTub
-                self.pool = MockTub(
-                    _main_worker, (self.inpath, self.run_function, self.global_args)
-                )
-            else:
-                self.pool = Pool(
-                    processes,
-                    _main_worker,
-                    (self.inpath, self.run_function, self.global_args),
-                )
-
-            # generator of tiles to make
-            if self.bounding_tile is None:
-                tiles = list(_make_tiles(bbox, src_crs, self.min_z, self.max_z))
-            else:
-                constrained_bbox = list(mercantile.bounds(self.bounding_tile))
-                tiles = list(_make_tiles(constrained_bbox, "epsg:4326", self.min_z, self.max_z))
-
-            total_tiles = len(tiles)
-            print(f"TOTAL_TILES: {total_tiles}", flush=True)
-
-            if total_tiles == 0:
-                return None
-
+            self.pool = self._create_pool(processes)
             processed = 0
+            batch_size = 500
+            last_report = 0.0
+
             for tile, contents in self.pool.imap_unordered(self.run_function, tiles):
                 x, y, z = tile
+                # MBTiles uses TMS inverse-Y indexing
+                tiley = (1 << z) - 1 - y
 
-                # mbtiles use inverse y indexing
-                tiley = int(math.pow(2, z)) - y - 1
-
-                # insert tile object
                 cur.execute(
                     "INSERT INTO tiles "
                     "(zoom_level, tile_column, tile_row, tile_data) "
                     "VALUES (?, ?, ?, ?);",
-                    (z, x, tiley, bytes(contents)),
+                    (z, x, tiley, sqlite3.Binary(contents)),
                 )
-                conn.commit()
                 processed += 1
-                print(f"TILE_PROCESSED: {processed}/{total_tiles}", flush=True)
+
+                if processed % batch_size == 0:
+                    conn.commit()
+
+                now = time.monotonic()
+                if processed == total_tiles or (now - last_report) >= 0.1:
+                    print(f"TILE_PROCESSED: {processed}/{total_tiles}", flush=True)
+                    last_report = now
+
+            # Finalize index and flush WAL into main database file before moving
+            cur.execute(
+                "CREATE UNIQUE INDEX tile_index "
+                "ON tiles (zoom_level, tile_column, tile_row);"
+            )
+            conn.commit()
+            cur.execute("PRAGMA journal_mode = DELETE;")
+            conn.commit()
+            completed_cleanly = True
         finally:
             conn.close()
-            if hasattr(self, 'pool') and self.pool is not None:
-                self.pool.close()
-                self.pool.join()
+            self._shutdown_pool(completed_cleanly)
         return None
+
 
 def validate_tiff(filepath):
     if not os.path.exists(filepath):
@@ -143,121 +351,179 @@ def validate_tiff(filepath):
     try:
         with rasterio.open(filepath) as src:
             if not src.crs:
-                print(f"ERROR: File '{os.path.basename(filepath)}' is missing spatial reference/projection information (CRS is None). Ensure the GeoTIFF is correctly projected.", file=sys.stderr, flush=True)
+                print(
+                    f"ERROR: File '{os.path.basename(filepath)}' is missing spatial reference/projection information (CRS is None). Ensure the GeoTIFF is correctly projected.",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 return False
             if src.count < 1:
-                print(f"ERROR: File '{os.path.basename(filepath)}' has no raster bands. Invalid pixel source.", file=sys.stderr, flush=True)
+                print(
+                    f"ERROR: File '{os.path.basename(filepath)}' has no raster bands. Invalid pixel source.",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 return False
-            
-            # Read first band metadata to check if we can parse it
+            if src.count > 1:
+                print(
+                    f"WARNING: File '{os.path.basename(filepath)}' has {src.count} bands; only band 1 will be encoded as elevation.",
+                    flush=True,
+                )
+
             dtype = src.dtypes[0]
-            if 'int' not in dtype and 'float' not in dtype:
-                print(f"ERROR: File '{os.path.basename(filepath)}' has unsupported pixel type '{dtype}'. Pixel format must be integer or float.", file=sys.stderr, flush=True)
+            if "int" not in dtype and "float" not in dtype:
+                print(
+                    f"ERROR: File '{os.path.basename(filepath)}' has unsupported pixel type '{dtype}'. Pixel format must be integer or float.",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 return False
     except Exception as e:
-        print(f"ERROR: Failed to read TIFF file '{os.path.basename(filepath)}': {str(e)}", file=sys.stderr, flush=True)
+        print(
+            f"ERROR: Failed to read TIFF file '{os.path.basename(filepath)}': {e}",
+            file=sys.stderr,
+            flush=True,
+        )
         return False
     return True
 
+
 def extract_mbtiles_to_xyz(mbtiles_path, target_dir):
+    """Stream tiles from an existing MBTiles database to a /z/x/y directory tree without loading all blobs into RAM."""
     if not os.path.exists(mbtiles_path):
         raise FileNotFoundError(f"MBTiles database not found: {mbtiles_path}")
-        
+
     os.makedirs(target_dir, exist_ok=True)
     conn = sqlite3.connect(mbtiles_path)
-    cur = conn.cursor()
-    
-    # Get image format (default png)
-    cur.execute("SELECT value FROM metadata WHERE name = 'format'")
-    row = cur.fetchone()
-    img_format = row[0] if row else "png"
-    
-    cur.execute("SELECT zoom_level, tile_column, tile_row, tile_data FROM tiles")
-    tiles = cur.fetchall()
-    
-    total_extract = len(tiles)
-    print(f"Extracting {total_extract} tiles to XYZ structure...", flush=True)
-    
-    for idx, (z, x, tms_y, tile_data) in enumerate(tiles):
-        # Convert TMS coordinate to XYZ coordinate
-        xyz_y = (1 << z) - 1 - tms_y
-        
-        # Folder z/x/
-        z_x_dir = os.path.join(target_dir, str(z), str(x))
-        os.makedirs(z_x_dir, exist_ok=True)
-        
-        # File y.extension
-        tile_path = os.path.join(z_x_dir, f"{xyz_y}.{img_format}")
-        with open(tile_path, "wb") as f:
-            f.write(tile_data)
-            
-        if idx % max(1, total_extract // 20) == 0 or idx == total_extract - 1:
-            print(f"Extraction progress: {idx + 1}/{total_extract} tiles written.", flush=True)
-            
-    conn.close()
+    try:
+        cur = conn.cursor()
+
+        cur.execute("SELECT value FROM metadata WHERE name = 'format'")
+        row = cur.fetchone()
+        img_format = row[0] if row else "png"
+
+        cur.execute("SELECT COUNT(*) FROM tiles")
+        total_extract = cur.fetchone()[0]
+        print(f"Extracting {total_extract} tiles to XYZ structure...", flush=True)
+
+        if total_extract == 0:
+            return
+
+        cur.execute("SELECT zoom_level, tile_column, tile_row, tile_data FROM tiles")
+        created_dirs = set()
+        step = max(1, total_extract // 20)
+
+        for idx, (z, x, tms_y, tile_data) in enumerate(cur):
+            xyz_y = (1 << z) - 1 - tms_y
+            z_x_dir = os.path.join(target_dir, str(z), str(x))
+            if z_x_dir not in created_dirs:
+                os.makedirs(z_x_dir, exist_ok=True)
+                created_dirs.add(z_x_dir)
+
+            tile_path = os.path.join(z_x_dir, f"{xyz_y}.{img_format}")
+            with open(tile_path, "wb") as f:
+                f.write(tile_data)
+
+            if idx % step == 0 or idx == total_extract - 1:
+                print(
+                    f"Extraction progress: {idx + 1}/{total_extract} tiles written.",
+                    flush=True,
+                )
+    finally:
+        conn.close()
+
 
 def main():
+    default_workers = max(1, (os.cpu_count() or 4) - 1)
+
     parser = argparse.ArgumentParser(description="DEM2Tile Geospatial Processing Script")
-    parser.add_argument("--min-zoom", type=int, required=True, help="Minimum Zoom Level")
-    parser.add_argument("--max-zoom", type=int, required=True, help="Maximum Zoom Level")
+    parser.add_argument("--min-zoom", type=int, required=True, help="Minimum Zoom Level (0-22)")
+    parser.add_argument("--max-zoom", type=int, required=True, help="Maximum Zoom Level (0-22)")
     parser.add_argument("--format", choices=["mbtiles", "xyz"], required=True, help="Output Format")
     parser.add_argument("--output", required=True, help="Output target directory (for XYZ) or filepath (for MBTiles)")
+    parser.add_argument("--workers", type=int, default=default_workers, help=f"Number of worker processes (default: {default_workers})")
+    parser.add_argument("--tile-format", choices=["png", "webp"], default="png", help="Tile image format (default: png)")
+    parser.add_argument("--nodata-fill", type=float, default=0.0, help="Elevation value (meters) used for NoData pixels (default: 0.0)")
     parser.add_argument("tiff", help="Input pre-processed warped GeoTIFF/VRT path")
-    
+
     args = parser.parse_args()
-    
+
+    if args.min_zoom < 0 or args.max_zoom > 22 or args.min_zoom > args.max_zoom:
+        print(
+            f"ERROR: Invalid zoom range ({args.min_zoom}..{args.max_zoom}). Must satisfy 0 <= min_zoom <= max_zoom <= 22.",
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(2)
+
+    if args.workers < 1:
+        print("ERROR: --workers must be >= 1.", file=sys.stderr, flush=True)
+        sys.exit(2)
+
     print("Validating input GeoTIFF file...", flush=True)
     if not validate_tiff(args.tiff):
         sys.exit(2)
-                
-    # Set up paths
-    temp_dir = os.path.join(os.path.dirname(args.output) if args.format == "mbtiles" else args.output, "temp_workspace_py")
-    os.makedirs(temp_dir, exist_ok=True)
-    
-    temp_mbtiles = os.path.join(temp_dir, "temp_output.mbtiles")
-    
+
+    temp_dir = None
     try:
-        # Run ProgressRGBTiler to encode DEM to RGB
-        print("Starting RGB matrix encoding engine (rio-rgbify)...", flush=True)
-        
-        # Industry standard terrain parameters: base_val = -10000.0, interval = 0.1
-        with ProgressRGBTiler(
-            inpath=args.tiff,
-            outpath=temp_mbtiles,
-            min_z=args.min_zoom,
-            max_z=args.max_zoom,
-            base_val=-10000.0,
-            interval=0.1,
-            format="png"
-        ) as tiler:
-            tiler.run(processes=4)
-            
-        print("RGB matrix encoding completed.", flush=True)
-        
-        # Handle output pathways
+        print(
+            f"Starting RGB matrix encoding engine (workers={args.workers}, tile_format={args.tile_format})...",
+            flush=True,
+        )
+
         if args.format == "mbtiles":
+            out_parent = os.path.dirname(os.path.abspath(args.output))
+            os.makedirs(out_parent, exist_ok=True)
+            temp_dir = tempfile.mkdtemp(prefix="dem2tile_py_", dir=out_parent)
+            temp_mbtiles = os.path.join(temp_dir, os.path.basename(args.output))
+
+            with ProgressRGBTiler(
+                inpath=args.tiff,
+                outpath=temp_mbtiles,
+                min_z=args.min_zoom,
+                max_z=args.max_zoom,
+                base_val=-10000.0,
+                interval=0.1,
+                format=args.tile_format,
+                output_mode="mbtiles",
+                nodata_fill=args.nodata_fill,
+            ) as tiler:
+                tiler.run(processes=args.workers)
+
+            print("RGB matrix encoding completed.", flush=True)
             print(f"Moving compiled MBTiles file to target destination: {args.output}", flush=True)
-            if os.path.exists(args.output):
-                os.remove(args.output)
-            shutil.move(temp_mbtiles, args.output)
-        else: # xyz
-            print(f"Extracting tiles to XYZ tree structure in directory: {args.output}", flush=True)
-            extract_mbtiles_to_xyz(temp_mbtiles, args.output)
+            os.replace(temp_mbtiles, args.output)
+        else:
+            os.makedirs(args.output, exist_ok=True)
+            with ProgressRGBTiler(
+                inpath=args.tiff,
+                outpath=args.output,
+                min_z=args.min_zoom,
+                max_z=args.max_zoom,
+                base_val=-10000.0,
+                interval=0.1,
+                format=args.tile_format,
+                output_mode="xyz",
+                nodata_fill=args.nodata_fill,
+            ) as tiler:
+                tiler.run(processes=args.workers)
+
+            print("RGB matrix encoding completed.", flush=True)
             print("XYZ directory layout finalized.", flush=True)
-            
+
     except Exception as e:
-        print(f"ERROR: Spatial pipeline exception: {str(e)}", file=sys.stderr, flush=True)
+        print(f"ERROR: Spatial pipeline exception: {e}", file=sys.stderr, flush=True)
         sys.exit(5)
     finally:
-        # Cleanup temporary workspace
-        print("Cleaning up temporary workspace files...", flush=True)
-        if os.path.exists(temp_dir):
+        if temp_dir and os.path.exists(temp_dir):
+            print("Cleaning up temporary workspace files...", flush=True)
             try:
                 shutil.rmtree(temp_dir)
             except Exception as e:
-                print(f"Warning: Failed to clean up temp dir '{temp_dir}': {str(e)}", flush=True)
-                
+                print(f"Warning: Failed to clean up temp dir '{temp_dir}': {e}", flush=True)
+
     print("Process finished successfully.", flush=True)
+
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,6 @@
+rasterio>=1.3.0
+rio-rgbify>=0.4.0
+mercantile>=1.2.1
+rio-mucho>=1.0.0
+Pillow>=10.0.0
+numpy>=1.24.0
