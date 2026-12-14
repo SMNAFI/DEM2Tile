@@ -838,9 +838,11 @@ namespace DEM2Tile
             string? line;
             while ((line = await reader.ReadLineAsync()) != null)
             {
+                if (_cancelRequested) continue;
                 string l = line;
                 _ = Dispatcher.BeginInvoke(() =>
                 {
+                    if (_cancelRequested) return;
                     if (l.StartsWith("TILE_PROCESSED:", StringComparison.Ordinal))
                     {
                         ParsePipelineOutput(l);
@@ -859,9 +861,13 @@ namespace DEM2Tile
             string? line;
             while ((line = await reader.ReadLineAsync()) != null)
             {
+                if (_cancelRequested) continue;
                 string l = line;
                 _ = Dispatcher.BeginInvoke(() =>
-                    LogToConsole($"[ERROR] {l}\n", LogColorError));
+                {
+                    if (_cancelRequested) return;
+                    LogToConsole($"[ERROR] {l}\n", LogColorError);
+                });
             }
         }
 
