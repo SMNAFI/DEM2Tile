@@ -1,3 +1,5 @@
+using DEM2Tile.Dialogs;
+using DEM2Tile.Services;
 using Microsoft.Win32;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -5,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -15,10 +18,12 @@ namespace DEM2Tile
     /// <summary>
     /// Interaction logic for MainWindow.xaml
     /// </summary>
-    public partial class MainWindow : Window
+    public partial class MainWindow : Window, IModalBackdropHost
     {
         private const int MaxLogLines = 1000;
 
+        private readonly AppSettings _settings;
+        private bool _isInitialized = false;
         private bool _isPythonValid = false;
         private bool _isProcessing = false;
         private volatile bool _cancelRequested = false;
@@ -27,29 +32,17 @@ namespace DEM2Tile
         private readonly object _processLock = new();
         private Stopwatch? _tileStopwatch;
 
-        // Frozen log & status colors
-        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
-        {
-            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-            brush.Freeze();
-            return brush;
-        }
-
-        private static readonly SolidColorBrush LogColorDefault = CreateFrozenBrush(212, 212, 216); // #d4d4d8
-        private static readonly SolidColorBrush LogColorError = CreateFrozenBrush(252, 100, 100);   // red
-        private static readonly SolidColorBrush LogColorWarning = CreateFrozenBrush(251, 191, 36);  // amber
-        private static readonly SolidColorBrush LogColorSuccess = CreateFrozenBrush(52, 211, 153);  // green
-        private static readonly SolidColorBrush LogColorInfo = CreateFrozenBrush(129, 140, 248);    // indigo
-        private static readonly SolidColorBrush LogColorMuted = CreateFrozenBrush(82, 82, 91);      // muted
-
-        private static readonly SolidColorBrush StatusColorInfo = CreateFrozenBrush(56, 189, 248);
-        private static readonly SolidColorBrush StatusColorSuccess = CreateFrozenBrush(16, 185, 129);
-        private static readonly SolidColorBrush StatusColorError = CreateFrozenBrush(239, 68, 68);
-
         public MainWindow()
         {
+            _settings = AppSettings.Load();
+            ThemeManager.ApplyTheme(ThemeManager.ParseMode(_settings.Theme));
+
             InitializeComponent();
+            ApplyLoadedSettings();
             UpdateMaximizeButton();
+
+            int autoWorkers = Math.Max(1, Environment.ProcessorCount - 1);
+            DefaultWorkersText.Text = $"Auto ({autoWorkers} of {Environment.ProcessorCount} logical cores)";
 
             try
             {
@@ -58,8 +51,63 @@ namespace DEM2Tile
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Failed to initialize GDAL library: {ex.Message}", "GDAL Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialog.ShowError(this, "GDAL Initialization Error", $"Failed to initialize GDAL library:\n{ex.Message}");
             }
+
+            _isInitialized = true;
+        }
+
+        public void SetModalBackdropVisible(bool visible)
+        {
+            ModalBackdropOverlay.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void ApplyLoadedSettings()
+        {
+            if (_settings.WindowWidth >= MinWidth) Width = _settings.WindowWidth;
+            if (_settings.WindowHeight >= MinHeight) Height = _settings.WindowHeight;
+            if (_settings.IsMaximized) WindowState = WindowState.Maximized;
+
+            MinZoomSlider.Value = Math.Clamp(_settings.MinZoom, 0, 20);
+            MaxZoomSlider.Value = Math.Clamp(_settings.MaxZoom, (int)MinZoomSlider.Value, 20);
+
+            if (string.Equals(_settings.OutputFormat, "xyz", StringComparison.OrdinalIgnoreCase))
+                FormatXyzRadio.IsChecked = true;
+            else
+                FormatMbtilesRadio.IsChecked = true;
+
+            OutputFileNameTextBox.Text = string.IsNullOrWhiteSpace(_settings.OutputFileName)
+                ? "output.mbtiles"
+                : _settings.OutputFileName;
+
+            if (!string.IsNullOrWhiteSpace(_settings.TargetDirectory))
+                TargetDirTextBox.Text = _settings.TargetDirectory;
+
+            switch (ThemeManager.CurrentMode)
+            {
+                case AppThemeMode.System: ThemeSystemRadio.IsChecked = true; break;
+                case AppThemeMode.Light: ThemeLightRadio.IsChecked = true; break;
+                default: ThemeDarkRadio.IsChecked = true; break;
+            }
+        }
+
+        private void SaveCurrentSettings()
+        {
+            if (!_isInitialized) return;
+
+            _settings.Theme = ThemeManager.CurrentMode.ToString();
+            _settings.MinZoom = (int)MinZoomSlider.Value;
+            _settings.MaxZoom = (int)MaxZoomSlider.Value;
+            _settings.OutputFormat = FormatMbtilesRadio.IsChecked == true ? "mbtiles" : "xyz";
+            _settings.OutputFileName = OutputFileNameTextBox.Text.Trim();
+            _settings.TargetDirectory = TargetDirTextBox.Text.Trim();
+            _settings.IsMaximized = WindowState == WindowState.Maximized;
+            if (WindowState == WindowState.Normal)
+            {
+                _settings.WindowWidth = Width;
+                _settings.WindowHeight = Height;
+            }
+            _settings.Save();
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -69,6 +117,8 @@ namespace DEM2Tile
 
         private void Window_Closing(object? sender, CancelEventArgs e)
         {
+            SaveCurrentSettings();
+
             if (_isProcessing)
             {
                 _cancelRequested = true;
@@ -76,7 +126,17 @@ namespace DEM2Tile
             }
         }
 
-        #region Title Bar Controls
+        #region Title Bar & Theme Controls
+
+        private void ThemeRadio_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton rb && rb.Tag is string tag)
+            {
+                var mode = ThemeManager.ParseMode(tag);
+                ThemeManager.ApplyTheme(mode);
+                SaveCurrentSettings();
+            }
+        }
 
         private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
@@ -107,7 +167,7 @@ namespace DEM2Tile
 
         #region Drag and Drop Glow Feedback
 
-        private int _dragEnterCount = 0; // guard against child element re-fire
+        private int _dragEnterCount = 0;
 
         private static bool IsTiffFile(string path)
         {
@@ -228,14 +288,14 @@ namespace DEM2Tile
 
             if (rejected.Count > 0)
             {
-                LogToConsole($"Warning: Skipped {rejected.Count} unsupported file(s) (only .tif/.tiff files are accepted).\n", LogColorWarning);
+                LogToConsole($"Warning: Skipped {rejected.Count} unsupported file(s) (only .tif/.tiff files are accepted).\n", "LogWarningBrush");
             }
 
             e.Handled = true;
             UpdateFileControls();
         }
 
-        private void TifFilesListBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        private void TifFilesListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             RemoveButton.IsEnabled = TifFilesListBox.SelectedItems.Count > 0 && !_isProcessing;
         }
@@ -275,15 +335,44 @@ namespace DEM2Tile
 
         private void UpdateFileControls()
         {
-            bool hasItems = TifFilesListBox.Items.Count > 0;
+            int count = TifFilesListBox.Items.Count;
+            bool hasItems = count > 0;
             PlaceholderPanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
             RemoveButton.IsEnabled = hasItems && TifFilesListBox.SelectedItems.Count > 0 && !_isProcessing;
 
-            if (_isPythonValid)
+            FileCountBadgeText.Text = count == 1 ? "1 file" : $"{count} files";
+
+            if (!hasItems)
             {
-                EnvStatusText.Text = "Environment Ready";
-                EnvStatusText.Foreground = StatusColorSuccess;
+                DatasetSummaryText.Text = "Add GeoTIFF elevation files to begin.";
+                DatasetSizeText.Text = "0 MB";
             }
+            else
+            {
+                long totalBytes = 0;
+                foreach (var item in TifFilesListBox.Items)
+                {
+                    string? path = item.ToString();
+                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    {
+                        try { totalBytes += new FileInfo(path).Length; } catch { }
+                    }
+                }
+                DatasetSummaryText.Text = count == 1
+                    ? Path.GetFileName(TifFilesListBox.Items[0].ToString()!)
+                    : $"{count} GeoTIFF files queued for VRT mosaic";
+                DatasetSizeText.Text = FormatFileSize(totalBytes);
+            }
+        }
+
+        private static string FormatFileSize(long bytes)
+        {
+            if (bytes < 1024) return $"{bytes} B";
+            double kb = bytes / 1024.0;
+            if (kb < 1024) return $"{kb:F1} KB";
+            double mb = kb / 1024.0;
+            if (mb < 1024) return $"{mb:F1} MB";
+            return $"{mb / 1024.0:F2} GB";
         }
 
         #endregion
@@ -312,7 +401,10 @@ namespace DEM2Tile
         {
             var dialog = new OpenFolderDialog { Title = "Select Output Destination Folder" };
             if (dialog.ShowDialog() == true)
+            {
                 TargetDirTextBox.Text = dialog.FolderName;
+                SaveCurrentSettings();
+            }
         }
 
         #endregion
@@ -327,11 +419,11 @@ namespace DEM2Tile
             {
                 var range = new TextRange(LogConsoleTextBox.Document.ContentStart, LogConsoleTextBox.Document.ContentEnd);
                 Clipboard.SetText(range.Text);
-                MessageBox.Show("Console output copied to clipboard.", "Copied", MessageBoxButton.OK, MessageBoxImage.Information);
+                AppDialog.ShowInfo(this, "Copied", "Console output copied to clipboard.");
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Failed to copy logs: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialog.ShowError(this, "Copy Error", $"Failed to copy logs:\n{ex.Message}");
             }
         }
 
@@ -352,13 +444,22 @@ namespace DEM2Tile
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Could not open web link: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialog.ShowError(this, "Link Error", $"Could not open web link:\n{ex.Message}");
             }
         }
 
         #endregion
 
         #region Environment Validation
+
+        private void SetEnvStatus(string text, string bgKey, string borderKey, string textKey)
+        {
+            EnvStatusText.Text = text;
+            EnvStatusBadge.SetResourceReference(Border.BackgroundProperty, bgKey);
+            EnvStatusBadge.SetResourceReference(Border.BorderBrushProperty, borderKey);
+            EnvStatusText.SetResourceReference(TextBlock.ForegroundProperty, textKey);
+            EnvStatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, textKey);
+        }
 
         private static string GetVenvDirectory()
         {
@@ -372,60 +473,52 @@ namespace DEM2Tile
         {
             _isPythonValid = false;
             GenerateButton.IsEnabled = false;
-            EnvStatusText.Text = "Checking Python environment...";
-            EnvStatusText.Foreground = StatusColorInfo;
+            SetEnvStatus("Checking Python...", "InfoBgBrush", "InfoBorderBrush", "InfoTextBrush");
             PythonAlertPanel.Visibility = Visibility.Collapsed;
 
             string venvDir = GetVenvDirectory();
             string venvPython = Path.Combine(venvDir, "Scripts", "python.exe");
 
-            // Fast path: existing local venv already has all packages
             if (File.Exists(venvPython) && await CheckPythonPackagesAsync(venvPython))
             {
                 _pythonExePath = venvPython;
                 _isPythonValid = true;
-                EnvStatusText.Text = "Environment Ready";
-                EnvStatusText.Foreground = StatusColorSuccess;
+                SetEnvStatus("Environment Ready", "SuccessBgBrush", "SuccessBorderBrush", "SuccessTextBrush");
                 GenerateButton.IsEnabled = true;
                 return;
             }
 
-            // Locate system Python (try "python", then Windows "py -3")
             var (sysPythonCmd, sysPythonPrefixArgs) = await FindSystemPythonAsync();
             if (sysPythonCmd == null)
             {
                 PythonAlertPanel.Visibility = Visibility.Visible;
-                EnvStatusText.Text = "Python Missing";
-                EnvStatusText.Foreground = StatusColorError;
+                SetEnvStatus("Python Missing", "DangerBgBrush", "DangerBorderBrush", "DangerTextBrush");
                 GenerateButton.IsEnabled = false;
                 return;
             }
 
-            // Create local virtual environment if missing
             if (!File.Exists(venvPython))
             {
-                EnvStatusText.Text = "Creating Python venv...";
-                LogToConsole($"Creating isolated Python environment at '{venvDir}'...\n", LogColorInfo);
+                SetEnvStatus("Creating venv...", "InfoBgBrush", "InfoBorderBrush", "InfoTextBrush");
+                LogToConsole($"Creating isolated Python environment at '{venvDir}'...\n", "LogInfoBrush");
 
                 var venvArgs = new List<string>(sysPythonPrefixArgs) { "-m", "venv", venvDir };
                 var (exitCode, _, stderr) = await RunProcessCaptureAsync(sysPythonCmd, venvArgs);
                 if (exitCode != 0 || !File.Exists(venvPython))
                 {
-                    LogToConsole($"ERROR: Failed to create Python virtual environment: {stderr}\n", LogColorError);
-                    EnvStatusText.Text = "Venv error";
-                    EnvStatusText.Foreground = StatusColorError;
+                    LogToConsole($"ERROR: Failed to create Python virtual environment: {stderr}\n", "LogErrorBrush");
+                    SetEnvStatus("Venv Error", "DangerBgBrush", "DangerBorderBrush", "DangerTextBrush");
                     GenerateButton.IsEnabled = false;
                     return;
                 }
             }
 
-            // Verify packages inside venv
-            EnvStatusText.Text = "Verifying packages...";
+            SetEnvStatus("Verifying packages...", "InfoBgBrush", "InfoBorderBrush", "InfoTextBrush");
             bool packagesInstalled = await CheckPythonPackagesAsync(venvPython);
             if (!packagesInstalled)
             {
-                EnvStatusText.Text = "Installing dependencies...";
-                LogToConsole("Installing Python spatial dependencies into local environment...\n", LogColorWarning);
+                SetEnvStatus("Installing dependencies...", "WarningBgBrush", "WarningBorderBrush", "WarningTextBrush");
+                LogToConsole("Installing Python spatial dependencies into local environment...\n", "LogWarningBrush");
 
                 bool installSuccess = await RunVenvPackageInstallAsync(venvPython);
                 if (installSuccess)
@@ -435,24 +528,21 @@ namespace DEM2Tile
 
                 if (packagesInstalled)
                 {
-                    LogToConsole("Python dependencies successfully installed!\n", LogColorSuccess);
+                    LogToConsole("Python dependencies successfully installed!\n", "LogSuccessBrush");
                 }
                 else
                 {
-                    LogToConsole("ERROR: Failed to install Python packages automatically. Check network connection or Python version compatibility.\n", LogColorError);
-                    EnvStatusText.Text = "Package error";
-                    EnvStatusText.Foreground = StatusColorError;
+                    LogToConsole("ERROR: Failed to install Python packages automatically. Check network connection or Python version compatibility.\n", "LogErrorBrush");
+                    SetEnvStatus("Package Error", "DangerBgBrush", "DangerBorderBrush", "DangerTextBrush");
                     GenerateButton.IsEnabled = false;
-                    MessageBox.Show("Could not install Python dependencies into the local environment. Check the console log for details.",
-                                    "Dependency Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialog.ShowWarning(this, "Dependency Error", "Could not install Python dependencies into the local environment. Check the console log for details.");
                     return;
                 }
             }
 
             _pythonExePath = venvPython;
             _isPythonValid = true;
-            EnvStatusText.Text = "Environment Ready";
-            EnvStatusText.Foreground = StatusColorSuccess;
+            SetEnvStatus("Environment Ready", "SuccessBgBrush", "SuccessBorderBrush", "SuccessTextBrush");
             GenerateButton.IsEnabled = true;
         }
 
@@ -558,7 +648,7 @@ namespace DEM2Tile
             }
             catch (Exception ex)
             {
-                LogToConsole($"Exception during package installer run: {ex.Message}\n", LogColorError);
+                LogToConsole($"Exception during package installer run: {ex.Message}\n", "LogErrorBrush");
                 return false;
             }
         }
@@ -573,7 +663,7 @@ namespace DEM2Tile
             _cancelRequested = true;
             CancelButton.IsEnabled = false;
             ProgressBarStatusText.Text = "Cancelling...";
-            LogToConsole("Cancellation requested by user. Terminating worker processes...\n", LogColorWarning);
+            LogToConsole("Cancellation requested by user. Terminating worker processes...\n", "LogWarningBrush");
             KillActiveProcess();
         }
 
@@ -602,12 +692,12 @@ namespace DEM2Tile
 
             if (TifFilesListBox.Items.Count == 0)
             {
-                MessageBox.Show("Please add at least one input GeoTIFF file (.tif).", "No Input Files", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialog.ShowWarning(this, "No Input Files", "Please add at least one input GeoTIFF file (.tif / .tiff).");
                 return;
             }
             if (string.IsNullOrWhiteSpace(TargetDirTextBox.Text))
             {
-                MessageBox.Show("Please select a target output directory.", "No Output Folder Chosen", MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppDialog.ShowWarning(this, "No Output Folder Chosen", "Please select a target output directory.");
                 return;
             }
 
@@ -618,7 +708,7 @@ namespace DEM2Tile
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Invalid or inaccessible target directory:\n{ex.Message}", "Output Directory Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialog.ShowError(this, "Output Directory Error", $"Invalid or inaccessible target directory:\n{ex.Message}");
                 return;
             }
 
@@ -634,10 +724,22 @@ namespace DEM2Tile
 
                 if (fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 {
-                    MessageBox.Show("The MBTiles filename contains invalid characters.", "Invalid Filename", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppDialog.ShowWarning(this, "Invalid Filename", "The MBTiles filename contains invalid characters.");
                     return;
                 }
                 destination = Path.Combine(targetDir, fileName);
+
+                if (File.Exists(destination))
+                {
+                    bool overwrite = AppDialog.ShowConfirm(
+                        this,
+                        "Overwrite Existing File?",
+                        $"'{fileName}' already exists in the destination folder.\nDo you want to overwrite it?",
+                        confirmText: "Overwrite",
+                        cancelText: "Cancel",
+                        isDanger: true);
+                    if (!overwrite) return;
+                }
             }
             else
             {
@@ -647,17 +749,15 @@ namespace DEM2Tile
             string scriptPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "script.py");
             if (!File.Exists(scriptPath))
             {
-                MessageBox.Show($"Processing script not found at:\n{scriptPath}", "Missing Script", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppDialog.ShowError(this, "Missing Script", $"Processing script not found at:\n{scriptPath}");
                 return;
             }
 
+            SaveCurrentSettings();
             _cancelRequested = false;
             SetControlsEnabled(false);
             LogConsoleTextBox.Document.Blocks.Clear();
 
-            // Show progress UI
-            GenerationProgressBar.Visibility = Visibility.Visible;
-            ProgressBarStatusText.Visibility = Visibility.Visible;
             GenerationProgressBar.Value = 0;
             GenerationProgressBar.Maximum = 100;
             ProgressPercentageText.Visibility = Visibility.Collapsed;
@@ -666,8 +766,8 @@ namespace DEM2Tile
             var stopwatch = Stopwatch.StartNew();
             _tileStopwatch = null;
 
-            LogToConsole($"--- DEM2Tile Elevation Pipeline Launched: {DateTime.Now} ---\n", LogColorMuted);
-            LogToConsole("Initializing geospatial processing tools...\n", LogColorInfo);
+            LogToConsole($"--- DEM2Tile Elevation Pipeline Launched: {DateTime.Now} ---\n", "LogMutedBrush");
+            LogToConsole("Initializing geospatial processing tools...\n", "LogInfoBrush");
 
             int minZoom = (int)MinZoomSlider.Value;
             int maxZoom = (int)MaxZoomSlider.Value;
@@ -695,27 +795,27 @@ namespace DEM2Tile
                             _ = Dispatcher.BeginInvoke(() =>
                             {
                                 ProgressBarStatusText.Text = "Building virtual VRT mosaic...";
-                                LogToConsole("Compiling virtual raster dataset (VRT)...\n", LogColorInfo);
+                                LogToConsole("Compiling virtual raster dataset (VRT)...\n", "LogInfoBrush");
                             });
                             BuildVrt(tempVrt, rawFiles);
-                            _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster dataset compiled successfully.\n", LogColorSuccess));
+                            _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster dataset compiled successfully.\n", "LogSuccessBrush"));
 
                             if (_cancelRequested) return;
 
                             _ = Dispatcher.BeginInvoke(() =>
                             {
                                 ProgressBarStatusText.Text = "Reprojecting raster to Web Mercator...";
-                                LogToConsole("Reprojecting virtual raster to Web Mercator (EPSG:3857)...\n", LogColorInfo);
+                                LogToConsole("Reprojecting virtual raster to Web Mercator (EPSG:3857)...\n", "LogInfoBrush");
                             });
                             WarpToWebMercator(tempVrt, warpedVrt);
-                            _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster reprojected successfully.\n", LogColorSuccess));
+                            _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster reprojected successfully.\n", "LogSuccessBrush"));
                         }
                         else
                         {
                             _ = Dispatcher.BeginInvoke(() =>
                             {
                                 ProgressBarStatusText.Text = "Reprojecting mixed-CRS rasters...";
-                                LogToConsole("Mixed coordinate systems detected across input files. Reprojecting each file to EPSG:3857 before mosaicking...\n", LogColorWarning);
+                                LogToConsole("Mixed coordinate systems detected across input files. Reprojecting each file to EPSG:3857 before mosaicking...\n", "LogWarningBrush");
                             });
                             var warpedParts = new string[rawFiles.Length];
                             for (int i = 0; i < rawFiles.Length; i++)
@@ -728,10 +828,10 @@ namespace DEM2Tile
                             _ = Dispatcher.BeginInvoke(() =>
                             {
                                 ProgressBarStatusText.Text = "Building virtual VRT mosaic...";
-                                LogToConsole("Compiling virtual raster mosaic in EPSG:3857...\n", LogColorInfo);
+                                LogToConsole("Compiling virtual raster mosaic in EPSG:3857...\n", "LogInfoBrush");
                             });
                             BuildVrt(warpedVrt, warpedParts);
-                            _ = Dispatcher.BeginInvoke(() => LogToConsole("Mixed-CRS mosaic compiled successfully.\n", LogColorSuccess));
+                            _ = Dispatcher.BeginInvoke(() => LogToConsole("Mixed-CRS mosaic compiled successfully.\n", "LogSuccessBrush"));
                         }
                     }
                     else
@@ -739,10 +839,10 @@ namespace DEM2Tile
                         _ = Dispatcher.BeginInvoke(() =>
                         {
                             ProgressBarStatusText.Text = "Reprojecting raster to Web Mercator...";
-                            LogToConsole("Reprojecting single TIFF to Web Mercator (EPSG:3857)...\n", LogColorInfo);
+                            LogToConsole("Reprojecting single TIFF to Web Mercator (EPSG:3857)...\n", "LogInfoBrush");
                         });
                         WarpToWebMercator(rawFiles[0], warpedVrt);
-                        _ = Dispatcher.BeginInvoke(() => LogToConsole("TIFF reprojected successfully.\n", LogColorSuccess));
+                        _ = Dispatcher.BeginInvoke(() => LogToConsole("TIFF reprojected successfully.\n", "LogSuccessBrush"));
                     }
 
                     if (_cancelRequested) return;
@@ -794,12 +894,11 @@ namespace DEM2Tile
                     if (!_cancelRequested)
                     {
                         _ = Dispatcher.BeginInvoke(() =>
-                            LogToConsole($"EXCEPTION: Failed in execution pipeline: {ex.Message}\n", LogColorError));
+                            LogToConsole($"EXCEPTION: Failed in execution pipeline: {ex.Message}\n", "LogErrorBrush"));
                     }
                 }
                 finally
                 {
-                    // Cleanup workspace files
                     if (Directory.Exists(tempWorkspace))
                     {
                         try { Directory.Delete(tempWorkspace, true); } catch { }
@@ -813,23 +912,26 @@ namespace DEM2Tile
             if (_cancelRequested)
             {
                 ProgressBarStatusText.Text = "Cancelled.";
-                LogToConsole($"--- Pipeline cancelled after {stopwatch.Elapsed.TotalSeconds:F2} seconds ---\n", LogColorWarning);
+                LogToConsole($"--- Pipeline cancelled after {stopwatch.Elapsed.TotalSeconds:F2} seconds ---\n", "LogWarningBrush");
             }
             else if (pipelineSuccess)
             {
                 GenerationProgressBar.Value = GenerationProgressBar.Maximum;
                 ProgressPercentageText.Text = "100%";
                 ProgressBarStatusText.Text = "Process finished successfully!";
-                LogToConsole($"Total time elapsed: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", LogColorMuted);
-                LogToConsole("--- Elevation Data Successfully Converted to RGB Terrain Tiles! ---\n", LogColorSuccess);
-                MessageBox.Show($"Elevation Data Successfully Converted to RGB Terrain Tiles!\nOutput: {destination}\nElapsed: {stopwatch.Elapsed.TotalSeconds:F2}s", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                LogToConsole($"Total time elapsed: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", "LogMutedBrush");
+                LogToConsole("--- Elevation Data Successfully Converted to RGB Terrain Tiles! ---\n", "LogSuccessBrush");
+                AppDialog.ShowSuccess(
+                    this,
+                    "Generation Complete",
+                    $"Elevation data successfully converted to Terrain-RGB tiles.\n\nOutput: {destination}\nElapsed: {stopwatch.Elapsed.TotalSeconds:F2}s");
             }
             else
             {
                 ProgressBarStatusText.Text = "Execution failed.";
-                LogToConsole($"Total time elapsed before failure: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", LogColorMuted);
-                LogToConsole("--- Failed to Convert Elevation Data to RGB Terrain Tiles. Check logs for details. ---\n", LogColorError);
-                MessageBox.Show("Failed to Convert Elevation Data to RGB Terrain Tiles. Check logs for details.", "Execution Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                LogToConsole($"Total time elapsed before failure: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", "LogMutedBrush");
+                LogToConsole("--- Failed to Convert Elevation Data to RGB Terrain Tiles. Check logs for details. ---\n", "LogErrorBrush");
+                AppDialog.ShowError(this, "Execution Failed", "Failed to convert elevation data to Terrain-RGB tiles. Check the console output for details.");
             }
         }
 
@@ -849,8 +951,8 @@ namespace DEM2Tile
                         return;
                     }
 
-                    var color = ClassifyLogLine(l);
-                    LogToConsole(l + "\n", color);
+                    string colorKey = ClassifyLogLineKey(l);
+                    LogToConsole(l + "\n", colorKey);
                     ParsePipelineOutput(l);
                 });
             }
@@ -866,33 +968,33 @@ namespace DEM2Tile
                 _ = Dispatcher.BeginInvoke(() =>
                 {
                     if (_cancelRequested) return;
-                    LogToConsole($"[ERROR] {l}\n", LogColorError);
+                    LogToConsole($"[ERROR] {l}\n", "LogErrorBrush");
                 });
             }
         }
 
-        private static SolidColorBrush ClassifyLogLine(string line)
+        private static string ClassifyLogLineKey(string line)
         {
-            if (string.IsNullOrWhiteSpace(line)) return LogColorDefault;
+            if (string.IsNullOrWhiteSpace(line)) return "LogDefaultBrush";
 
             string lower = line.ToLowerInvariant();
 
             if (lower.Contains("error") || lower.Contains("exception") || lower.Contains("failed") || lower.Contains("traceback"))
-                return LogColorError;
+                return "LogErrorBrush";
 
             if (lower.Contains("warn") || lower.Contains("deprecated") || lower.Contains("missing"))
-                return LogColorWarning;
+                return "LogWarningBrush";
 
             if (lower.StartsWith("tile_processed:") || lower.StartsWith("total_tiles:"))
-                return LogColorMuted;
+                return "LogMutedBrush";
 
             if (lower.Contains("success") || lower.Contains("completed") || lower.Contains("done") || lower.Contains("finished"))
-                return LogColorSuccess;
+                return "LogSuccessBrush";
 
             if (lower.StartsWith("---") || lower.StartsWith("compiling") || lower.StartsWith("extracting") || lower.StartsWith("starting") || lower.StartsWith("orchestrat") || lower.StartsWith("reprojecting") || lower.StartsWith("virtual raster"))
-                return LogColorInfo;
+                return "LogInfoBrush";
 
-            return LogColorDefault;
+            return "LogDefaultBrush";
         }
 
         private void ParsePipelineOutput(string line)
@@ -970,13 +1072,13 @@ namespace DEM2Tile
             UpdateFileControls();
         }
 
-        /// <summary>Appends a colored run to the RichTextBox console with a bounded line cap.</summary>
-        private void LogToConsole(string text, SolidColorBrush? color = null)
+        /// <summary>Appends a dynamically theme-colored run to the RichTextBox console with a bounded line cap.</summary>
+        private void LogToConsole(string text, string brushResourceKey = "LogDefaultBrush")
         {
             var doc = LogConsoleTextBox.Document;
             if (doc.Blocks.LastBlock is not Paragraph para)
             {
-                para = new Paragraph { Margin = new Thickness(0), LineHeight = 16 };
+                para = new Paragraph { Margin = new Thickness(0), LineHeight = 17 };
                 doc.Blocks.Add(para);
             }
 
@@ -985,15 +1087,13 @@ namespace DEM2Tile
             {
                 if (i > 0)
                 {
-                    para = new Paragraph { Margin = new Thickness(0), LineHeight = 16 };
+                    para = new Paragraph { Margin = new Thickness(0), LineHeight = 17 };
                     doc.Blocks.Add(para);
                 }
                 if (parts[i].Length > 0)
                 {
-                    var run = new Run(parts[i])
-                    {
-                        Foreground = color ?? LogColorDefault
-                    };
+                    var run = new Run(parts[i]);
+                    run.SetResourceReference(TextElement.ForegroundProperty, brushResourceKey);
                     para.Inlines.Add(run);
                 }
             }
@@ -1012,7 +1112,7 @@ namespace DEM2Tile
             while ((line = await reader.ReadLineAsync()) != null)
             {
                 string l = line;
-                _ = Dispatcher.BeginInvoke(() => LogToConsole(l + "\n", LogColorDefault));
+                _ = Dispatcher.BeginInvoke(() => LogToConsole(l + "\n", "LogDefaultBrush"));
             }
         }
 

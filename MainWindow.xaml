@@ -5,29 +5,29 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DEM2Tile"
         mc:Ignorable="d"
-        Title="DEM2Tile" Height="750" Width="1200"
-        Background="#0f0f12" 
-        Foreground="#f4f4f5"
+        Title="DEM2Tile Studio" Height="780" Width="1220" MinHeight="640" MinWidth="920"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         Loaded="Window_Loaded"
         Closing="Window_Closing"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize">
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="32"
-                  ResizeBorderThickness="6"
-                  GlassFrameThickness="1"
-                  UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="40"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="1"
+                      UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
         <!-- Title Bar Buttons -->
         <Style TargetType="Button" x:Key="TitleBarButton">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#a1a1aa"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Width" Value="45"/>
-            <Setter Property="Height" Value="32"/>
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="40"/>
             <Setter Property="FontSize" Value="10"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -41,61 +41,66 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#27272c"/>
-                    <Setter Property="Foreground" Value="#ffffff"/>
+                    <Setter Property="Background" Value="{DynamicResource TitleBarHoverBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
-        <Style TargetType="Button" x:Key="TitleBarCloseButton">
+        <Style TargetType="Button" x:Key="TitleBarCloseButton" BasedOn="{StaticResource TitleBarButton}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TitleBarCloseHoverBrush}"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Theme Segmented RadioButton -->
+        <Style TargetType="RadioButton" x:Key="ThemeSegmentButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#a1a1aa"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Width" Value="45"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#e81123"/>
-                    <Setter Property="Foreground" Value="#ffffff"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Modern Fonts & Styles -->
-        <Style TargetType="TextBlock" x:Key="HeaderTitle">
-            <Setter Property="FontSize" Value="24"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#ffffff"/>
-        </Style>
-
-        <Style TargetType="TextBlock" x:Key="HeaderSubtitle">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#a1a1aa"/>
         </Style>
 
         <!-- Custom Buttons -->
         <Style TargetType="Button" x:Key="PrimaryButton">
-            <Setter Property="Background" Value="#6366f1"/>
-            <Setter Property="Foreground" Value="#ffffff"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="15,10"/>
+            <Setter Property="Padding" Value="18,10"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6" SnapsToDevicePixels="True">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="7" SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
                         </Border>
                     </ControlTemplate>
@@ -103,27 +108,31 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#4f46e5"/>
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="#27272a"/>
-                    <Setter Property="Foreground" Value="#71717a"/>
+                    <Setter Property="Background" Value="{DynamicResource SecondaryButtonBgBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style TargetType="Button" x:Key="SecondaryButton">
-            <Setter Property="Background" Value="#27272a"/>
-            <Setter Property="Foreground" Value="#e4e4e7"/>
+            <Setter Property="Background" Value="{DynamicResource SecondaryButtonBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#3f3f46"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SecondaryButtonBorderBrush}"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
                         </Border>
                     </ControlTemplate>
@@ -131,28 +140,32 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#3f3f46"/>
-                    <Setter Property="BorderBrush" Value="#52525b"/>
+                    <Setter Property="Background" Value="{DynamicResource SecondaryButtonHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="#18181b"/>
-                    <Setter Property="Foreground" Value="#52525b"/>
+                    <Setter Property="Background" Value="{DynamicResource SecondaryButtonDisabledBgBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
         <Style TargetType="Button" x:Key="DangerButton">
-            <Setter Property="Background" Value="#271c1c"/>
-            <Setter Property="Foreground" Value="#f87171"/>
+            <Setter Property="Background" Value="{DynamicResource DangerBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="BorderBrush" Value="#7f1d1d"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
                         </Border>
                     </ControlTemplate>
@@ -160,68 +173,147 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#7f1d1d"/>
-                    <Setter Property="Foreground" Value="#ffffff"/>
+                    <Setter Property="Background" Value="{DynamicResource DangerHoverBgBrush}"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
-        <!-- Custom TextBoxes -->
+        <!-- TextBoxes -->
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="#18181b"/>
-            <Setter Property="Foreground" Value="#f4f4f5"/>
-            <Setter Property="BorderBrush" Value="#27272a"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="SelectionBrush" Value="#6366f1"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5">
-                            <ScrollViewer x:Name="PART_ContentHost"/>
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="#3f3f46"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}"/>
                 </Trigger>
                 <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="#6366f1"/>
-                    <Setter Property="Background" Value="#202025"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource InputFocusBackgroundBrush}"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.55"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
 
-        <!-- Custom ListBox Style -->
-        <Style TargetType="ListBox" x:Key="DarkListBox">
-            <Setter Property="Background" Value="#141417"/>
-            <Setter Property="BorderBrush" Value="#27272a"/>
+        <!-- RadioButton (Form Options) -->
+        <Style TargetType="RadioButton" x:Key="FormRadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Modern TabControl -->
+        <Style TargetType="TabControl" x:Key="StudioTabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0"
+                                    BorderBrush="{DynamicResource DividerBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Margin="0,0,0,16">
+                                <TabPanel IsItemsHost="True"/>
+                            </Border>
+                            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TabItem" x:Key="StudioTabItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,4,-1">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- File ListBox Style -->
+        <Style TargetType="ListBox" x:Key="ThemedListBox">
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="ItemContainerStyle">
                 <Setter.Value>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Padding" Value="10,8"/>
-                        <Setter Property="Foreground" Value="#e4e4e7"/>
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                        <Setter Property="BorderBrush" Value="#1d1d21"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter />
+                                    <Border Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter/>
                                     </Border>
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
                         <Style.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#202024"/>
+                                <Setter Property="Background" Value="{DynamicResource ListItemHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="#2e2e38"/>
-                                <Setter Property="Foreground" Value="#ffffff"/>
+                                <Setter Property="Background" Value="{DynamicResource ListItemSelectedBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             </Trigger>
                         </Style.Triggers>
                     </Style>
@@ -231,17 +323,24 @@
 
         <!-- Custom Progress Bar -->
         <Style TargetType="ProgressBar" x:Key="CustomProgressBar">
-            <Setter Property="Background" Value="#18181b"/>
-            <Setter Property="BorderBrush" Value="#27272a"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground" Value="#6366f1"/>
-            <Setter Property="Height" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Height" Value="10"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                SnapsToDevicePixels="True">
                             <Grid x:Name="PART_Track">
-                                <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="5" HorizontalAlignment="Left"/>
+                                <Border x:Name="PART_Indicator"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="4"
+                                        HorizontalAlignment="Left"/>
                             </Grid>
                         </Border>
                     </ControlTemplate>
@@ -255,36 +354,29 @@
             <Setter Property="TickPlacement" Value="None"/>
         </Style>
 
-        <!-- GridSplitter style -->
-        <Style TargetType="GridSplitter" x:Key="DarkGridSplitter">
-            <Setter Property="Background" Value="#0f0f12"/>
+        <!-- GridSplitter -->
+        <Style TargetType="GridSplitter" x:Key="ThemedGridSplitter">
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="ShowsPreview" Value="True"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#0f0f12"/>
-                </Trigger>
-                <Trigger Property="IsDragging" Value="True">
-                    <Setter Property="Background" Value="#0f0f12"/>
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <!-- Scrollbar Thumb -->
-        <Style x:Key="ScrollBarThumbStyle" TargetType="Thumb"
-       xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework">
+        <Style x:Key="ScrollBarThumbStyle" TargetType="Thumb">
             <Setter Property="OverridesDefaultStyle" Value="True"/>
             <Setter Property="IsTabStop" Value="False"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="ThumbBorder" Background="#3f3f46" CornerRadius="3" SnapsToDevicePixels="True"/>
+                        <Border x:Name="ThumbBorder"
+                                Background="{DynamicResource ScrollThumbBrush}"
+                                CornerRadius="3"
+                                SnapsToDevicePixels="True"/>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-
-                                <Setter TargetName="ThumbBorder" Property="Background" Value="#52525b"/>
+                                <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsDragging" Value="True">
-                                <Setter TargetName="ThumbBorder" Property="Background" Value="#52525b"/>
+                                <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -292,7 +384,6 @@
             </Setter>
         </Style>
 
-        <!-- Vertical ScrollBar -->
         <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="ScrollBar">
             <Grid Background="Transparent" Width="6">
                 <Track x:Name="PART_Track" IsDirectionReversed="True">
@@ -309,7 +400,6 @@
             </Grid>
         </ControlTemplate>
 
-        <!-- Horizontal ScrollBar -->
         <ControlTemplate x:Key="HorizontalScrollBarTemplate" TargetType="ScrollBar">
             <Grid Background="Transparent" Height="6">
                 <Track x:Name="PART_Track" IsDirectionReversed="False">
@@ -326,7 +416,6 @@
             </Grid>
         </ControlTemplate>
 
-        <!-- ScrollBars -->
         <Style TargetType="ScrollBar">
             <Setter Property="OverridesDefaultStyle" Value="True"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
@@ -343,275 +432,475 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-
     </Window.Resources>
 
-    <!-- Outer window border -->
-    <Border Background="#0f0f12" BorderBrush="#2e2e38" BorderThickness="1">
-        <Grid>
-            <Grid.RowDefinitions>
-                <!-- Title Bar row -->
-                <RowDefinition Height="32"/>
-                <!-- Application content row -->
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
-            <!-- Custom Title Bar -->
-            <Grid Grid.Row="0" Background="#16161a">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Window Title -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <!-- <TextBlock Text="DEM2Tile" FontSize="11.5" FontWeight="SemiBold" Foreground="#a1a1aa"/> -->
-                </StackPanel>
-
-                <!-- Window Action Buttons -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
-                    <Button Style="{StaticResource TitleBarButton}" Content="─" Click="MinimizeButton_Click" ToolTip="Minimize"
-                        WindowChrome.IsHitTestVisibleInChrome="True"/>
-                    <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Content="▢" Click="MaximizeButton_Click" ToolTip="Maximize"
-                        WindowChrome.IsHitTestVisibleInChrome="True"/>
-                    <Button Style="{StaticResource TitleBarCloseButton}" Content="✕" Click="CloseButton_Click" ToolTip="Close"
-                        WindowChrome.IsHitTestVisibleInChrome="True"/>
-                </StackPanel>
-            </Grid>
-
-            <!-- ================= MAIN WINDOW GRID CONTENT ================= -->
-            <Grid Grid.Row="1" Margin="20">
+    <!-- Root Grid (allows dimmed modal backdrop overlay) -->
+    <Grid>
+        <Border Background="{DynamicResource AppBackgroundBrush}"
+                BorderBrush="{DynamicResource WindowBorderBrush}"
+                BorderThickness="1">
+            <Grid>
                 <Grid.RowDefinitions>
-                    <!-- Row 0: App Header & Environment Alerts -->
+                    <!-- Custom Title Bar -->
+                    <RowDefinition Height="40"/>
+                    <!-- Main Content -->
+                    <RowDefinition Height="*"/>
+                    <!-- Unified Action & Progress Footer -->
                     <RowDefinition Height="Auto"/>
-                    <!-- Row 1: Core Form Controls -->
-                    <RowDefinition Height="*" MinHeight="200"/>
-                    <!-- Row 2: Horizontal Splitter -->
-                    <RowDefinition Height="6"/>
-                    <!-- Row 3: Console Logs Output -->
-                    <RowDefinition Height="180" MinHeight="80"/>
                 </Grid.RowDefinitions>
 
-                <!-- ================= ROW 0: HEADER & ALERTS ================= -->
-                <StackPanel Grid.Row="0" Margin="0,0,0,15">
+                <!-- ================= TITLE BAR ================= -->
+                <Border Grid.Row="0"
+                        Background="{DynamicResource TitleBarBackgroundBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,0,0,1">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="DEM2Tile Studio" Style="{StaticResource HeaderTitle}"/>
-                            <TextBlock Text="Process digital elevation models (DEM) into Mapbox Terrain-RGB tilesets (MBTiles or XYZ)" Style="{StaticResource HeaderSubtitle}" Margin="0,3,0,0"/>
-                        </StackPanel>
-                        <TextBlock x:Name="EnvStatusText" Grid.Column="1" Text="Validating environment..." Foreground="#38bdf8" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    </Grid>
 
-                    <!-- Python Missing Alert -->
-                    <Border x:Name="PythonAlertPanel" Background="#331010" BorderBrush="#991b1b" BorderThickness="1" CornerRadius="6" Padding="15,10" Margin="0,10,0,0" Visibility="Collapsed">
+                        <!-- Brand -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                            <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
+                                <TextBlock Text="▲" FontSize="11" Foreground="{DynamicResource TextOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="DEM2Tile Studio" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Terrain-RGB Pipeline" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                        </StackPanel>
+
+                        <!-- Environment Status Pill -->
+                        <Border x:Name="EnvStatusBadge"
+                                Grid.Column="1"
+                                Background="{DynamicResource InfoBgBrush}"
+                                BorderBrush="{DynamicResource InfoBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10,4"
+                                VerticalAlignment="Center"
+                                Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="EnvStatusDot" Width="7" Height="7" Fill="{DynamicResource InfoTextBrush}" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="EnvStatusText" Text="Validating environment..." Foreground="{DynamicResource InfoTextBrush}" FontSize="11.5" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Theme Segmented Control -->
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource ElevatedSurfaceBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="2"
+                                VerticalAlignment="Center"
+                                Margin="0,0,10,0"
+                                WindowChrome.IsHitTestVisibleInChrome="True">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="ThemeSystemRadio" Content="System" GroupName="AppThemeGroup" Style="{StaticResource ThemeSegmentButton}" Click="ThemeRadio_Click" Tag="System"/>
+                                <RadioButton x:Name="ThemeDarkRadio" Content="Dark" GroupName="AppThemeGroup" Style="{StaticResource ThemeSegmentButton}" Click="ThemeRadio_Click" Tag="Dark"/>
+                                <RadioButton x:Name="ThemeLightRadio" Content="Light" GroupName="AppThemeGroup" Style="{StaticResource ThemeSegmentButton}" Click="ThemeRadio_Click" Tag="Light"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Window Action Buttons -->
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                            <Button Style="{StaticResource TitleBarButton}" Content="─" Click="MinimizeButton_Click" ToolTip="Minimize" WindowChrome.IsHitTestVisibleInChrome="True"/>
+                            <Button x:Name="MaximizeButton" Style="{StaticResource TitleBarButton}" Content="▢" Click="MaximizeButton_Click" ToolTip="Maximize" WindowChrome.IsHitTestVisibleInChrome="True"/>
+                            <Button Style="{StaticResource TitleBarCloseButton}" Content="✕" Click="CloseButton_Click" ToolTip="Close" WindowChrome.IsHitTestVisibleInChrome="True"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ================= MAIN WORKSPACE ================= -->
+                <Grid Grid.Row="1" Margin="18,16,18,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="240"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="170" MinHeight="90"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Python Missing Alert Banner -->
+                    <Border x:Name="PythonAlertPanel"
+                            Grid.Row="0"
+                            Background="{DynamicResource DangerBgBrush}"
+                            BorderBrush="{DynamicResource DangerBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16,12"
+                            Margin="0,0,0,14"
+                            Visibility="Collapsed">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Python Not Found" FontWeight="Bold" Foreground="#f87171"/>
-                                <TextBlock Text="Python is required to run the tiler. Please download and install Python (ensure you check 'Add Python to PATH')." Foreground="#fca5a5" FontSize="11" Margin="0,2,0,0"/>
+                                <TextBlock Text="Python 3 Not Found" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource DangerTextBrush}"/>
+                                <TextBlock Text="Python 3 is required to run the terrain tiler. Install Python and ensure 'Add Python to PATH' is enabled." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" Margin="0,3,0,0"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="Download Python" Style="{StaticResource PrimaryButton}" Background="#991b1b" Foreground="#ffffff" Click="DownloadPython_Click" VerticalAlignment="Center" Padding="10,5"/>
+                            <Button Grid.Column="1" Content="Download Python" Style="{StaticResource DangerButton}" Click="DownloadPython_Click" VerticalAlignment="Center" Padding="14,7"/>
                         </Grid>
                     </Border>
 
-                </StackPanel>
+                    <!-- Two-Column Studio Workspace -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.0*" MinWidth="280"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="1.15*" MinWidth="360"/>
+                        </Grid.ColumnDefinitions>
 
-                <!-- ================= ROW 1: CORE INTERFACE ================= -->
-                <Grid Grid.Row="1" Margin="0,0,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.0*" MinWidth="240"/>
-                        <!-- Vertical splitter column -->
-                        <ColumnDefinition Width="6"/>
-                        <ColumnDefinition Width="1.0*" MinWidth="240"/>
-                    </Grid.ColumnDefinitions>
+                        <!-- LEFT COLUMN: Input Files + DEM Inspector Summary -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="12"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                    <!-- Left Box: Files Panel -->
-                    <Border Grid.Column="0" Background="#16161a" BorderBrush="#242428" BorderThickness="1" CornerRadius="8" Padding="15">
+                            <!-- Input Files Card -->
+                            <Border Grid.Row="0"
+                                    Background="{DynamicResource CardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="16">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                                        <TextBlock Text="Input GeoTIFF Files" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock x:Name="FileCountBadgeText" Text="0 files" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+
+                                    <!-- Drag & Drop Zone -->
+                                    <Grid Grid.Row="1" AllowDrop="True" PreviewDragEnter="DropZone_DragEnter" PreviewDragLeave="DropZone_DragLeave" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop">
+                                        <ListBox x:Name="TifFilesListBox" Style="{StaticResource ThemedListBox}" SelectionChanged="TifFilesListBox_SelectionChanged"/>
+
+                                        <StackPanel x:Name="PlaceholderPanel" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                            <TextBlock Text="Drag &amp; Drop .tif / .tiff files here" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="or click Add Files below" FontSize="11.5" Foreground="{DynamicResource TextDisabledBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                        </StackPanel>
+
+                                        <Border x:Name="DragOverlayBorder" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="6" Background="{DynamicResource DragAcceptBgBrush}" Opacity="0" IsHitTestVisible="False">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="⬇  Drop GeoTIFF files here" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border x:Name="DragRejectOverlayBorder" BorderBrush="{DynamicResource DangerTextBrush}" BorderThickness="2" CornerRadius="6" Background="{DynamicResource DragRejectBgBrush}" Opacity="0" IsHitTestVisible="False">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock Text="✕  Only .tif / .tiff files supported" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DangerTextBrush}" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- File Buttons -->
+                                    <Grid Grid.Row="2" Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="AddFileButton" Grid.Column="0" Content="Add Files" Style="{StaticResource SecondaryButton}" Click="AddFiles_Click" Margin="0,0,5,0"/>
+                                        <Button x:Name="RemoveButton" Grid.Column="1" Content="Remove" Style="{StaticResource DangerButton}" Click="RemoveFiles_Click" Margin="5,0,5,0" IsEnabled="False"/>
+                                        <Button x:Name="ClearAllButton" Grid.Column="2" Content="Clear All" Style="{StaticResource SecondaryButton}" Click="ClearAll_Click" Margin="5,0,0,0"/>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <!-- Compact Dataset Summary Card (expanded in Phase 2 with GDAL DEM Inspector) -->
+                            <Border Grid.Row="2"
+                                    Background="{DynamicResource CardBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="14,11">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="DATASET SUMMARY" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                        <TextBlock x:Name="DatasetSummaryText" Text="Add GeoTIFF elevation files to begin." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            Background="{DynamicResource ElevatedSurfaceBrush}"
+                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10,5"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="DatasetSizeText" Text="0 MB" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- Vertical Splitter -->
+                        <GridSplitter Grid.Column="1"
+                                      Style="{StaticResource ThemedGridSplitter}"
+                                      Width="10"
+                                      HorizontalAlignment="Stretch"
+                                      VerticalAlignment="Stretch"
+                                      ResizeBehavior="PreviousAndNext"
+                                      ResizeDirection="Columns"
+                                      Cursor="SizeWE"
+                                      ToolTip="Drag to resize panels"/>
+
+                        <!-- RIGHT COLUMN: Tabbed Configuration Studio -->
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource CardBackgroundBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="18,14,18,16">
+                            <TabControl Style="{StaticResource StudioTabControl}">
+
+                                <!-- TAB 1: Output & Zoom -->
+                                <TabItem Header="Output &amp; Zoom" Style="{StaticResource StudioTabItem}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,4,4,0">
+                                            <!-- Zoom Range Card -->
+                                            <Border Background="{DynamicResource ElevatedSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="14,12"
+                                                    Margin="0,0,0,18">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="18"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Min Zoom -->
+                                                    <StackPanel Grid.Column="0">
+                                                        <Grid Margin="0,0,0,8">
+                                                            <TextBlock Text="Min Zoom" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="5" Padding="8,2" HorizontalAlignment="Right">
+                                                                <TextBlock Text="{Binding Value, ElementName=MinZoomSlider, StringFormat='Z{0:0}'}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                                            </Border>
+                                                        </Grid>
+                                                        <Slider x:Name="MinZoomSlider" Minimum="0" Maximum="20" Value="0" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZoomSliders_ValueChanged"/>
+                                                    </StackPanel>
+
+                                                    <!-- Max Zoom -->
+                                                    <StackPanel Grid.Column="2">
+                                                        <Grid Margin="0,0,0,8">
+                                                            <TextBlock Text="Max Zoom" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="5" Padding="8,2" HorizontalAlignment="Right">
+                                                                <TextBlock Text="{Binding Value, ElementName=MaxZoomSlider, StringFormat='Z{0:0}'}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                                            </Border>
+                                                        </Grid>
+                                                        <Slider x:Name="MaxZoomSlider" Minimum="0" Maximum="20" Value="14" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZoomSliders_ValueChanged"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Output Format -->
+                                            <TextBlock Text="Output Format" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                            <Border Background="{DynamicResource ElevatedSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="14,11"
+                                                    Margin="0,0,0,18">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton x:Name="FormatMbtilesRadio" Content="MBTiles (.mbtiles)" Style="{StaticResource FormRadioButton}" IsChecked="True" GroupName="FormatGroup" Margin="0,0,26,0" Checked="OutputFormat_Changed"/>
+                                                    <RadioButton x:Name="FormatXyzRadio" Content="XYZ Tileset (/z/x/y.png)" Style="{StaticResource FormRadioButton}" GroupName="FormatGroup" Checked="OutputFormat_Changed"/>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Target Directory -->
+                                            <TextBlock Text="Target Directory" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                            <Grid Margin="0,0,0,16">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="10"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="TargetDirTextBox" ToolTip="Directory to save output files"/>
+                                                <Button x:Name="BrowseDirButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseTarget_Click" Padding="14,7"/>
+                                            </Grid>
+
+                                            <!-- Custom MBTiles Filename -->
+                                            <StackPanel x:Name="MbtilesFileNamePanel" Margin="0,0,0,8">
+                                                <TextBlock Text="MBTiles Filename" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                <TextBox x:Name="OutputFileNameTextBox" Text="output.mbtiles" ToolTip="Filename for the generated MBTiles file"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+
+                                <!-- TAB 2: Encoding & Raster (interactive controls wired in Phase 3) -->
+                                <TabItem Header="Encoding &amp; Raster" Style="{StaticResource StudioTabItem}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,4,4,0">
+                                            <Border Background="{DynamicResource ElevatedSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="16,14">
+                                                <StackPanel>
+                                                    <TextBlock Text="Active Raster &amp; Encoding Profile" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <TextBlock Text="Encoding Formula" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock Text="Mapbox Terrain-RGB (-10000, 0.1)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <TextBlock Text="Tile Image Format" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock Text="Lossless PNG (512 × 512)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <TextBlock Text="Resampling Filter" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock Text="Bilinear" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <Grid>
+                                                        <TextBlock Text="NoData Handling" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock Text="Clamp &amp; Fill 0.0 m" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="Configurable encoding presets (Terrarium, Custom), WebP, tile size, resampling, and skip-empty controls will be unlocked in Phase 3."
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="4,12,4,0"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+
+                                <!-- TAB 3: Metadata & Performance (interactive controls wired in Phase 3) -->
+                                <TabItem Header="Metadata &amp; Performance" Style="{StaticResource StudioTabItem}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,4,4,0">
+                                            <Border Background="{DynamicResource ElevatedSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="16,14">
+                                                <StackPanel>
+                                                    <TextBlock Text="Active Execution &amp; Metadata Profile" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <TextBlock Text="Worker Processes" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock x:Name="DefaultWorkersText" Text="Auto (CPU cores - 1)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <TextBlock Text="MBTiles Schema" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock Text="Indexed (MBTiles 1.3 + Bounds/Center)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                    <Grid>
+                                                        <TextBlock Text="Python Runtime" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
+                                                        <TextBlock Text="Isolated App-Local .venv" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="Custom worker count slider and tileset Name / Description / Attribution fields will be unlocked in Phase 3."
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="4,12,4,0"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </TabItem>
+                            </TabControl>
+                        </Border>
+                    </Grid>
+
+                    <!-- Horizontal Splitter -->
+                    <GridSplitter Grid.Row="2"
+                                  Style="{StaticResource ThemedGridSplitter}"
+                                  Height="8"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Stretch"
+                                  ResizeBehavior="PreviousAndNext"
+                                  ResizeDirection="Rows"
+                                  Cursor="SizeNS"
+                                  ToolTip="Drag to resize console"/>
+
+                    <!-- Console Logs Card -->
+                    <Border Grid.Row="3"
+                            Background="{DynamicResource ConsoleBackgroundBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="14,10">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Text="Input GeoTIFF Files" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10"/>
-
-                            <!-- Drag & Drop Zone -->
-                            <Grid Grid.Row="1" AllowDrop="True" PreviewDragEnter="DropZone_DragEnter" PreviewDragLeave="DropZone_DragLeave" PreviewDragOver="TifFilesListBox_DragOver" PreviewDrop="TifFilesListBox_Drop">
-                                <ListBox x:Name="TifFilesListBox" Style="{StaticResource DarkListBox}" SelectionChanged="TifFilesListBox_SelectionChanged"/>
-
-                                <!-- Empty placeholder text -->
-                                <StackPanel x:Name="PlaceholderPanel" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
-                                    <TextBlock Text="Drag &amp; Drop .tif files here" FontSize="13" Foreground="#52525b" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="or click Add Files below" FontSize="11" Foreground="#3f3f46" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            <Grid Grid.Row="0" Margin="0,0,0,6">
+                                <TextBlock Text="CONSOLE OUTPUT" Foreground="{DynamicResource TextMutedBrush}" FontSize="10.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="Copy Logs" Style="{StaticResource SecondaryButton}" FontSize="11" Padding="9,4" Click="CopyLogs_Click" Margin="0,0,6,0"/>
+                                    <Button Content="Clear" Style="{StaticResource DangerButton}" FontSize="11" Padding="9,4" Click="ClearLogs_Click"/>
                                 </StackPanel>
-
-                                <!-- Drag-over glow overlay: accepted -->
-                                <Border x:Name="DragOverlayBorder" BorderBrush="#6366f1" BorderThickness="2" CornerRadius="6" Background="#0d0d2a" Opacity="0" IsHitTestVisible="False">
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                        <TextBlock Text="⬇  Drop .tif files here" FontSize="15" FontWeight="SemiBold" Foreground="#818cf8" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <!-- Drag-over glow overlay: rejected (red) -->
-                                <Border x:Name="DragRejectOverlayBorder" BorderBrush="#ef4444" BorderThickness="2" CornerRadius="6" Background="#1a0a0a" Opacity="0" IsHitTestVisible="False">
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                        <TextBlock Text="✕  Only .tif / .tiff files" FontSize="15" FontWeight="SemiBold" Foreground="#f87171" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
                             </Grid>
-
-                            <!-- Add / Remove Controls -->
-                            <Grid Grid.Row="2" Margin="0,12,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="AddFileButton" Grid.Column="0" Content="Add Files" Style="{StaticResource SecondaryButton}" Click="AddFiles_Click" Margin="0,0,5,0"/>
-                                <Button x:Name="RemoveButton" Grid.Column="1" Content="Remove" Style="{StaticResource DangerButton}" Click="RemoveFiles_Click" Margin="5,0,5,0" IsEnabled="False"/>
-                                <Button x:Name="ClearAllButton" Grid.Column="2" Content="Clear All" Style="{StaticResource SecondaryButton}" Click="ClearAll_Click" Margin="5,0,0,0"/>
-                            </Grid>
+                            <RichTextBox Grid.Row="1"
+                                         x:Name="LogConsoleTextBox"
+                                         Background="Transparent"
+                                         Foreground="{DynamicResource LogDefaultBrush}"
+                                         BorderThickness="0"
+                                         FontFamily="Consolas, Courier New"
+                                         FontSize="11.5"
+                                         IsReadOnly="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Auto"
+                                         IsDocumentEnabled="False">
+                                <RichTextBox.Document>
+                                    <FlowDocument LineHeight="17"/>
+                                </RichTextBox.Document>
+                            </RichTextBox>
                         </Grid>
-                    </Border>
-
-                    <!-- Vertical GridSplitter between Files and Parameters panels -->
-                    <GridSplitter Grid.Column="1"
-                      Style="{StaticResource DarkGridSplitter}"
-                      Width="3"
-                      HorizontalAlignment="Stretch"
-                      VerticalAlignment="Stretch"
-                      ResizeBehavior="PreviousAndNext"
-                      ResizeDirection="Columns"
-                      Cursor="SizeWE"
-                      ToolTip="Drag to resize panels"/>
-
-                    <!-- Right Box: Parameter Controls -->
-                    <Border Grid.Column="2" Background="#16161a" BorderBrush="#242428" BorderThickness="1" CornerRadius="8" Padding="18">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <!-- Parameters Title -->
-                                <TextBlock Text="Parameters" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,20"/>
-
-                                <!-- Sliders Panel -->
-                                <Grid Margin="0,0,0,25">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="15"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <!-- Min Zoom Slider -->
-                                    <StackPanel Grid.Column="0">
-                                        <Grid Margin="0,0,0,8">
-                                            <TextBlock Text="{Binding Value, ElementName=MinZoomSlider, StringFormat='Min Zoom: {0:0}'}" FontWeight="Medium"/>
-                                            <TextBlock Text="0" Foreground="#52525b" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Bottom"/>
-                                        </Grid>
-                                        <Slider x:Name="MinZoomSlider" Minimum="0" Maximum="20" Value="0" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZoomSliders_ValueChanged"/>
-                                    </StackPanel>
-
-                                    <!-- Max Zoom Slider -->
-                                    <StackPanel Grid.Column="2">
-                                        <Grid Margin="0,0,0,8">
-                                            <TextBlock Text="{Binding Value, ElementName=MaxZoomSlider, StringFormat='Max Zoom: {0:0}'}" FontWeight="Medium"/>
-                                            <TextBlock Text="20" Foreground="#52525b" HorizontalAlignment="Right" FontSize="11" VerticalAlignment="Bottom"/>
-                                        </Grid>
-                                        <Slider x:Name="MaxZoomSlider" Minimum="0" Maximum="20" Value="14" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZoomSliders_ValueChanged"/>
-                                    </StackPanel>
-                                </Grid>
-
-
-                                <!-- Output Format Selection -->
-                                <TextBlock Text="Output Format" FontWeight="Medium" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
-                                    <RadioButton x:Name="FormatMbtilesRadio" Content="MBTiles (.mbtiles file)" Foreground="#e4e4e7" IsChecked="True" GroupName="FormatGroup" Margin="0,0,25,0" VerticalAlignment="Center" Checked="OutputFormat_Changed"/>
-                                    <RadioButton x:Name="FormatXyzRadio" Content="XYZ Tileset (Cascading directories /z/x/y.png)" Foreground="#e4e4e7" GroupName="FormatGroup" VerticalAlignment="Center" Checked="OutputFormat_Changed"/>
-                                </StackPanel>
-
-                                <!-- Target Directory selection -->
-                                <TextBlock Text="Target Directory / Destination" FontWeight="Medium" Margin="0,0,0,8"/>
-                                <Grid Margin="0,0,0,15">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="TargetDirTextBox" ToolTip="Directory to save output files"/>
-                                    <Button x:Name="BrowseDirButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseTarget_Click" Padding="12,5"/>
-                                </Grid>
-
-                                <!-- Custom MBTiles Filename -->
-                                <StackPanel x:Name="MbtilesFileNamePanel" Margin="0,0,0,25">
-                                    <TextBlock Text="MBTiles Filename" FontWeight="Medium" Margin="0,0,0,8"/>
-                                    <TextBox x:Name="OutputFileNameTextBox" Text="output.mbtiles" ToolTip="Filename for the generated MBTiles file"/>
-                                </StackPanel>
-
-                                <Separator Background="#242428" Margin="0,0,0,20"/>
-
-                                <!-- Action Buttons and Progress -->
-                                <Grid Margin="0,0,0,20">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="GenerateButton" Grid.Column="0" Content="Generate TerrainRGB Tiles" Style="{StaticResource PrimaryButton}" Click="GenerateButton_Click" Height="42" FontSize="14" IsEnabled="False"/>
-                                    <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" Style="{StaticResource DangerButton}" Click="CancelButton_Click" Height="42" FontSize="14" Margin="10,0,0,0" Padding="18,10" Visibility="Collapsed"/>
-                                </Grid>
-
-                                <Grid Margin="0,0,0,5">
-                                    <TextBlock x:Name="ProgressBarStatusText" Text="Ready" Foreground="#a1a1aa" FontSize="11" Visibility="Collapsed"/>
-                                    <TextBlock x:Name="ProgressPercentageText" Text="0%" Foreground="#a1a1aa" FontSize="11" HorizontalAlignment="Right" Visibility="Collapsed"/>
-                                </Grid>
-                                <ProgressBar x:Name="GenerationProgressBar" Style="{StaticResource CustomProgressBar}" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,5" Visibility="Collapsed"/>
-                            </StackPanel>
-                        </ScrollViewer>
                     </Border>
                 </Grid>
 
-                <!-- ================= ROW 2: HORIZONTAL SPLITTER ================= -->
-                <GridSplitter Grid.Row="2"
-                  Style="{StaticResource DarkGridSplitter}"
-                  Height="3"
-                  HorizontalAlignment="Stretch"
-                  VerticalAlignment="Stretch"
-                  ResizeBehavior="PreviousAndNext"
-                  ResizeDirection="Rows"
-                  Cursor="SizeNS"
-                  ToolTip="Drag to resize console"/>
-
-                <!-- ================= ROW 3: CONSOLE LOGS ================= -->
-                <Border Grid.Row="3" Background="#0c0c0e" BorderBrush="#242428" BorderThickness="1" CornerRadius="8" Padding="12">
+                <!-- ================= UNIFIED ACTION & PROGRESS FOOTER ================= -->
+                <Border Grid.Row="2"
+                        Background="{DynamicResource TitleBarBackgroundBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="18,12">
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,5">
-                            <TextBlock Text="Console Output logs" Foreground="#52525b" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Content="Copy Logs" Style="{StaticResource SecondaryButton}" FontSize="10" Padding="6,3" Click="CopyLogs_Click" Margin="0,0,6,0"/>
-                                <Button Content="Clear" Style="{StaticResource DangerButton}" FontSize="10" Padding="6,3" Click="ClearLogs_Click"/>
-                            </StackPanel>
-                        </Grid>
-                        <!-- Terminal Monospace Text Box -->
-                        <RichTextBox Grid.Row="1" x:Name="LogConsoleTextBox" Background="Transparent" BorderThickness="0"
-                         FontFamily="Consolas, Courier New" FontSize="11.5" IsReadOnly="True"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                         IsDocumentEnabled="False" Height="Auto">
-                            <RichTextBox.Document>
-                                <FlowDocument LineHeight="16"/>
-                            </RichTextBox.Document>
-                        </RichTextBox>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Progress Status & Bar -->
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,24,0">
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock x:Name="ProgressBarStatusText" Text="Ready" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="Medium"/>
+                                <TextBlock x:Name="ProgressPercentageText" Text="0%" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                            </Grid>
+                            <ProgressBar x:Name="GenerationProgressBar" Style="{StaticResource CustomProgressBar}" Minimum="0" Maximum="100" Value="0"/>
+                        </StackPanel>
+
+                        <!-- Action Buttons -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource DangerButton}" Click="CancelButton_Click" Height="40" FontSize="13.5" Padding="18,0" Margin="0,0,10,0" Visibility="Collapsed"/>
+                            <Button x:Name="GenerateButton" Content="Generate TerrainRGB Tiles" Style="{StaticResource PrimaryButton}" Click="GenerateButton_Click" Height="40" FontSize="13.5" Padding="22,0" IsEnabled="False"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
-        </Grid>
-    </Border>
+        </Border>
+
+        <!-- Dimmed Modal Backdrop Overlay -->
+        <Border x:Name="ModalBackdropOverlay"
+                Background="{DynamicResource ModalBackdropBrush}"
+                Visibility="Collapsed"
+                IsHitTestVisible="True"/>
+    </Grid>
 </Window>
