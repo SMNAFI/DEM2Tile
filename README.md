@@ -1,79 +1,90 @@
 # DEM2Tile Studio
 
-DEM2Tile Studio is a high-performance desktop application built with .NET 10 (WPF) and Python to process and convert Digital Elevation Model (DEM) data in GeoTIFF format (`.tif` / `.tiff`) into web-ready Mapbox Terrain-RGB tilesets. 
+Windows desktop application (.NET 10 WPF + Python) for converting GeoTIFF Digital Elevation Models (`.tif` / `.tiff`) into Mapbox Terrain-RGB, Terrarium, or custom RGB-encoded elevation tilesets.
 
-It supports packaging tiles into a single SQLite-based `.mbtiles` container or writing them directly to a standard cascading `/z/x/y` XYZ directory structure. These tiles can be directly consumed by 3D web mapping frameworks such as MapLibre GL, Mapbox GL JS, Cesium, and Leaflet.
+Outputs can be written as `.mbtiles` (SQLite), `.pmtiles`, or a `/z/x/y` XYZ directory tree for use with MapLibre GL, Mapbox GL JS, Cesium, or Leaflet.
 
----
+## Features
 
-## 🌟 Key Features
+- **Embedded GDAL preprocessing:** Bundles GDAL via NuGet (`MaxRev.Gdal.*`), so no system GDAL/OSGeo4W installation is required. Builds VRT mosaics for multi-file inputs, handles mixed-CRS inputs by warping per file before mosaicking, and reprojects to Web Mercator (`EPSG:3857`) while preserving NoData.
+- **DEM Inspector:** Reads added GeoTIFFs or dropped folders via GDAL to report CRS, WGS84 bounds, native resolution, elevation min/max, NoData values, a recommended max zoom, and live estimated tile count.
+- **Encoding and raster options:**
+  - Encoding presets: Mapbox Terrain-RGB (`base=-10000`, `interval=0.1`), AWS/Mapzen Terrarium, or custom base/interval.
+  - Tile image format: lossless PNG or lossless WebP (`256x256` or `512x512`).
+  - Resampling: `bilinear`, `cubic`, `cubicspline`, `lanczos`, or `nearest`.
+  - NoData clamping/fill value and optional skipping of 100%-NoData tiles.
+- **Output formats:**
+  - **MBTiles (`.mbtiles`):** Batched SQLite writes, `tile_index` unique index, and standard metadata (`bounds`, `center`, `minzoom`, `maxzoom`, `format`, `encoding`, `name`, `description`, `attribution`).
+  - **PMTiles (`.pmtiles`):** Single-file cloud-native archive with bounds, zoom headers, and JSON metadata.
+  - **XYZ (`/z/x/y.{png|webp}`):** Written directly during tiling without an intermediate archive.
+- **Local 3D preview:** Starts a localhost HTTP server on completion to inspect the generated XYZ, MBTiles, or PMTiles output in MapLibre GL JS with terrain exaggeration and hillshade controls.
+- **UI & environment:** Dark, Light, and System themes, persisted settings (`%LocalAppData%\DEM2Tile\settings.json`), configurable CPU worker count, live throughput/ETA, process-tree cancellation, and an isolated Python virtual environment (`%LocalAppData%\DEM2Tile\.venv`).
 
-* **Zero-Dependency GDAL Preprocessing:** Fully self-contained GDAL pipeline. Users do not need to install system GDAL binaries, configure path variables, or compile complex setups.
-* **Smart Geospatial Preprocessing:**
-  * **Multi-file Mosaic Support:** Automatically builds a virtual raster dataset (VRT) to compile multiple adjacent GeoTIFFs into a single seamless dataset.
-  * **On-the-Fly Web Mercator Reprojection:** Reprojects source files or the virtual VRT dataset into the web-standard pseudo-Mercator projection (`EPSG:3857`).
-* **Rapid Terrain-RGB Encoding:** Utilizes `rio-rgbify` to encode floating-point elevation values into RGB colors (using the standard formula: $Elevation = -10000 + (R \times 256^2 + G \times 256 + B) \times 0.1$) on a multi-threaded process pool.
-* **Automated Environment Setup:** Automatically detects the system Python installation and handles the background installation of spatial dependency libraries (`rasterio`, `mercantile`, `rio-rgbify`) silently on startup.
-
----
-
-## ⚙️ Architecture & Pipeline Flow
-
-The workflow below illustrates the spatial orchestration pipeline executed when you click **Generate**:
+## Pipeline
 
 ```mermaid
 graph TD
-    A[Add GeoTIFFs] --> B[Environment Check: Python]
+    A[GeoTIFF Files / Folders] --> B[GDAL Inspector: CRS, Bounds, Resolution, Auto-Zoom]
     B --> C{Multiple Files?}
-    C -- Yes --> D[Compile VRT Mosaic]
-    C -- No --> E[Source TIFF File]
-    D --> F[Reproject to EPSG:3857 Web Mercator]
-    E --> F
-    F --> G[Python script.py: ProgressRGBTiler Engine]
-    G --> H[Tiling & RGB Matrix Encoding: rio-rgbify]
-    H --> I{Output Format Selection}
-    I -- MBTiles --> J[SQLite Database Package: output.mbtiles]
-    I -- XYZ --> K[Cascading Folder Structure: /z/x/y.png]
+    C -- Same CRS --> D[Build VRT -> Warp to EPSG:3857]
+    C -- Mixed CRS --> E[Warp Each to EPSG:3857 -> Build VRT]
+    C -- Single File --> F[Warp to EPSG:3857]
+    D --> G[script.py: Multiprocessing RGB Encoder]
+    E --> G
+    F --> G
+    G --> H{Output Format}
+    H -- MBTiles --> I[.mbtiles with tile_index & metadata]
+    H -- PMTiles --> J[.pmtiles archive]
+    H -- XYZ --> K[/z/x/y.png or .webp]
+    I --> L[Optional: Local MapLibre 3D Preview]
+    J --> L
+    K --> L
 ```
 
----
+## Requirements
 
-## 📋 Prerequisites & System Requirements
+- **Python 3.x** on `PATH` (or via the Windows `py` launcher). On first launch, the app creates `%LocalAppData%\DEM2Tile\.venv` and installs packages from `requirements.txt` (`rasterio`, `rio-rgbify`, `mercantile`, `rio-mucho`, `Pillow`, `numpy`, `pmtiles`).
+- **.NET 10 SDK** (for building from source on Windows).
 
-Before running the application, make sure your system meets the following requirements:
+## Build and Run
 
-1. **Python 3.x**: Ensure Python is installed and added to your system `PATH`.
-   * *Note: GDAL bindings are fully embedded inside the .NET WPF desktop application via NuGet. No system-level OSGeo4W or GIS Internals GDAL installation is required.*
-
----
-
-## 🚀 Getting Started
-
-### Running/Building from Source
-Ensure you have the .NET 10 SDK installed. Clone the repository and execute the following commands in the project folder:
-
-```bash
-# Restore project dependencies
+```powershell
 dotnet restore
-
-# Build the project (will copy script.py into the output directory)
 dotnet build
-
-# Run the WPF Application
 dotnet run --project DEM2Tile.csproj
 ```
 
----
+`dotnet build` copies `script.py` and `requirements.txt` into the output directory alongside `DEM2Tile.exe`.
 
-## 📖 How to Use
+## Headless CLI (`script.py`)
 
-1. **Add Input Files:** Drag and drop your `.tif` or `.tiff` elevation maps directly into the list box, or click the **Add Files** button.
-2. **Configure Zoom Levels:** Use the sliders to define the **Minimum Zoom** and **Maximum Zoom** levels for the output tiles.
-3. **Select Output Destination:** Choose between **MBTiles** or **XYZ Tileset** format and select your target directory.
-4. **Generate Tiles:** Click **Generate TerrainRGB Tiles**. Preprocessing (VRT compilation and reprojection) will run instantly inside C#, followed by the Python TerrainRGB tile generator. Monitor progress through the interactive status bar and the terminal console logs.
+`script.py` can also be invoked directly on an `EPSG:3857` GeoTIFF or VRT:
 
----
+```powershell
+python script.py `
+  --min-zoom 0 --max-zoom 14 `
+  --format mbtiles `
+  --encoding mapbox `
+  --tile-format png `
+  --tile-size 512 `
+  --resampling bilinear `
+  --nodata-fill 0.0 `
+  --skip-empty `
+  --workers 8 `
+  --output output.mbtiles `
+  input_3857.vrt
+```
 
-## 📄 License
+Supported flags:
+- `--format`: `mbtiles` | `pmtiles` | `xyz`
+- `--encoding`: `mapbox` | `terrarium` | `custom` (with `--base-val` and `--interval`)
+- `--tile-format`: `png` | `webp`
+- `--tile-size`: `256` | `512`
+- `--resampling`: `bilinear` | `cubic` | `cubicspline` | `lanczos` | `nearest`
+- `--nodata-fill`: elevation in meters for NoData pixels (default `0.0`)
+- `--skip-empty`: omit tiles that are 100% NoData
+- `--meta-name`, `--meta-description`, `--meta-attribution`: archive metadata fields
 
-This project is licensed under the MIT License.
+## License
+
+MIT
