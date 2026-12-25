@@ -282,60 +282,178 @@ namespace DEM2Tile.Services
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>DEM2Tile Studio — 3D Terrain Preview</title>
-  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet"/>
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css" rel="stylesheet"/>
+  <script src="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
   <style>
-    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0c0d11; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0c0d11; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
     .hud {
       position: absolute; top: 16px; left: 16px; z-index: 10;
-      background: rgba(18, 19, 26, 0.9); color: #f4f5f8;
-      border: 1px solid #2a2e40; border-radius: 10px; padding: 14px 16px;
-      width: 260px; backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      background: rgba(16, 18, 26, 0.90); color: #f4f5f8;
+      border: 1px solid rgba(255,255,255,0.10); border-radius: 12px;
+      width: 280px; backdrop-filter: blur(12px); box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+      overflow: hidden;
     }
-    .hud h3 { margin: 0 0 4px 0; font-size: 14px; font-weight: 600; }
-    .hud .meta { font-size: 11px; color: #a1a6bc; margin-bottom: 12px; }
-    .hud label { display: flex; justify-content: space-between; font-size: 12px; margin: 8px 0 4px; color: #d4d7e2; }
-    .hud input[type=range] { width: 100%; accent-color: #6366f1; }
-    .hud .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; }
-    .hud button {
-      margin-top: 12px; width: 100%; padding: 7px 10px; border-radius: 6px;
-      border: 1px solid #32374c; background: #202331; color: #f4f5f8; cursor: pointer; font-size: 12px;
+    .hud-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08);
     }
-    .hud button:hover { background: #2b2f42; }
+    .hud-header h3 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: 0.2px; }
+    .hud-toggle {
+      background: transparent; border: none; color: #a1a6bc; cursor: pointer;
+      font-size: 12px; padding: 2px 6px; border-radius: 4px;
+    }
+    .hud-toggle:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .hud-body { padding: 12px 14px 14px; }
+    .hud.collapsed .hud-body { display: none; }
+    .meta { font-size: 11px; color: #9aa0b8; margin-bottom: 12px; }
+    .section-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #7e85a1; margin: 12px 0 6px; }
+    .hud select {
+      width: 100%; padding: 6px 8px; border-radius: 6px;
+      border: 1px solid #2e3347; background: #141722; color: #f4f5f8; font-size: 12px; outline: none;
+    }
+    .hud select:focus { border-color: #6366f1; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 12px; margin: 8px 0 3px; color: #d4d7e2; }
+    .hud input[type=range] { width: 100%; accent-color: #6366f1; margin: 0; }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #d4d7e2; cursor: pointer; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .btn {
+      padding: 7px 10px; border-radius: 6px; border: 1px solid #32374c;
+      background: #202331; color: #f4f5f8; cursor: pointer; font-size: 11.5px; font-weight: 500;
+    }
+    .btn:hover { background: #2b2f42; }
+    .btn-primary { background: #4f46e5; border-color: #6366f1; }
+    .btn-primary:hover { background: #4338ca; }
+    .telemetry {
+      position: absolute; bottom: 16px; left: 16px; z-index: 10;
+      display: flex; gap: 14px; align-items: center;
+      background: rgba(16, 18, 26, 0.88); color: #d4d7e2;
+      border: 1px solid rgba(255,255,255,0.10); border-radius: 8px;
+      padding: 7px 12px; font-size: 11.5px; font-variant-numeric: tabular-nums;
+      backdrop-filter: blur(10px); box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+    .telemetry b { color: #a5b4fc; font-weight: 600; }
+    .telemetry .elev { color: #34d399; font-weight: 700; }
   </style>
 </head>
 <body>
   <div id="map"></div>
-  <div class="hud">
-    <h3>DEM2Tile 3D Preview</h3>
-    <div class="meta">{{cfg.OutputFormat.ToUpperInvariant()}} • {{maplibreEncoding}} • {{cfg.TileSize}}px {{cfg.TileFormat.ToUpperInvariant()}} • Z{{cfg.MinZoom}}–Z{{cfg.MaxZoom}}</div>
-    <label><span>Terrain Exaggeration</span><span id="exagVal">1.5x</span></label>
-    <input id="exagSlider" type="range" min="0.5" max="5.0" step="0.1" value="1.5"/>
-    <div class="row"><input id="hillshadeToggle" type="checkbox" checked/><span>Hillshade Layer</span></div>
-    <div class="row"><input id="osmToggle" type="checkbox" checked/><span>OpenStreetMap Basemap</span></div>
-    <button id="fitBtn">Reset Camera to DEM Bounds</button>
+
+  <div class="hud" id="hud">
+    <div class="hud-header">
+      <h3>DEM2Tile 3D Preview</h3>
+      <button class="hud-toggle" id="collapseBtn" title="Toggle panel">−</button>
+    </div>
+    <div class="hud-body">
+      <div class="meta">{{cfg.OutputFormat.ToUpperInvariant()}} • {{maplibreEncoding}} • {{cfg.TileSize}}px {{cfg.TileFormat.ToUpperInvariant()}} • Z{{cfg.MinZoom}}–Z{{cfg.MaxZoom}}</div>
+
+      <div class="section-label">Background &amp; Sky</div>
+      <select id="basemapSelect" title="Basemap / Background">
+        <option value="satellite" selected>Satellite Imagery (Esri)</option>
+        <option value="osm">OpenStreetMap</option>
+        <option value="topo">OpenTopoMap</option>
+        <option value="dark">Clean Dark Studio (DEM Only)</option>
+        <option value="light">Clean Light Studio (DEM Only)</option>
+      </select>
+
+      <select id="skySelect" title="Sky Atmosphere" style="margin-top: 6px;">
+        <option value="daylight" selected>Sky: Daylight Atmosphere</option>
+        <option value="sunset">Sky: Golden Hour / Sunset</option>
+        <option value="dusk">Sky: Dusk / Twilight</option>
+        <option value="none">Sky: Off (Solid Background)</option>
+      </select>
+
+      <div class="section-label">Terrain &amp; Lighting</div>
+      <div class="slider-label"><span>Terrain Exaggeration</span><span id="exagVal">1.5x</span></div>
+      <input id="exagSlider" type="range" min="0.5" max="5.0" step="0.1" value="1.5"/>
+
+      <div class="slider-label"><span>Hillshade Intensity</span><span id="hillVal">0.55</span></div>
+      <input id="hillSlider" type="range" min="0.0" max="1.0" step="0.05" value="0.55"/>
+
+      <div class="slider-label"><span>Sun Direction (Azimuth)</span><span id="sunVal">315°</span></div>
+      <input id="sunSlider" type="range" min="0" max="360" step="5" value="315"/>
+
+      <label class="check-row"><input id="hillshadeToggle" type="checkbox" checked/><span>Hillshade Shading</span></label>
+      <label class="check-row"><input id="tileGridToggle" type="checkbox"/><span>Show Tile Boundaries</span></label>
+
+      <div class="btn-row">
+        <button class="btn" id="toggle3DBtn">Switch to 2D</button>
+        <button class="btn btn-primary" id="fitBtn">Fit DEM Bounds</button>
+      </div>
+    </div>
   </div>
+
+  <div class="telemetry">
+    <span>Lat/Lon: <b id="coordVal">—</b></span>
+    <span>Elevation: <span class="elev" id="elevVal">—</span></span>
+    <span>Zoom: <b id="zoomVal">—</b></span>
+  </div>
+
   <script>
     const protocol = new pmtiles.Protocol();
     maplibregl.addProtocol('pmtiles', protocol.tile);
+
+    const SKY_PRESETS = {
+      daylight: {
+        'sky-color': '#5fa8f5',
+        'sky-horizon-blend': 0.5,
+        'horizon-color': '#d8e8f8',
+        'horizon-fog-blend': 0.65,
+        'fog-color': '#cbd9e8',
+        'fog-ground-blend': 0.25,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 12, 0.7]
+      },
+      sunset: {
+        'sky-color': '#2b3a67',
+        'sky-horizon-blend': 0.55,
+        'horizon-color': '#f59e6c',
+        'horizon-fog-blend': 0.75,
+        'fog-color': '#e0a98d',
+        'fog-ground-blend': 0.30,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 12, 0.8]
+      },
+      dusk: {
+        'sky-color': '#0b1026',
+        'sky-horizon-blend': 0.45,
+        'horizon-color': '#35426b',
+        'horizon-fog-blend': 0.70,
+        'fog-color': '#1e2438',
+        'fog-ground-blend': 0.35,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 12, 0.85]
+      },
+      none: undefined
+    };
 
     const bounds = [[{{inv(cfg.West)}}, {{inv(cfg.South)}}], [{{inv(cfg.East)}}, {{inv(cfg.North)}}]];
     const map = new maplibregl.Map({
       container: 'map',
       center: [{{inv(centerLon)}}, {{inv(centerLat)}}],
       zoom: {{Math.Max(cfg.MinZoom, Math.Min(cfg.MaxZoom, 10))}},
-      pitch: 55,
+      pitch: 58,
       bearing: -20,
       maxPitch: 85,
       style: {
         version: 8,
+        sky: SKY_PRESETS.daylight,
         sources: {
+          satellite: {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256,
+            attribution: '© Esri World Imagery'
+          },
           osm: {
             type: 'raster',
             tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
             tileSize: 256,
             attribution: '© OpenStreetMap contributors'
+          },
+          topo: {
+            type: 'raster',
+            tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            attribution: '© OpenTopoMap'
           },
           terrainSource: {
             type: 'raster-dem',
@@ -351,12 +469,21 @@ namespace DEM2Tile.Services
           }
         },
         layers: [
-          { id: 'osm', type: 'raster', source: 'osm' },
+          { id: 'bg', type: 'background', paint: { 'background-color': '#11131a' } },
+          { id: 'satellite', type: 'raster', source: 'satellite', layout: { visibility: 'visible' } },
+          { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
+          { id: 'topo', type: 'raster', source: 'topo', layout: { visibility: 'none' } },
           {
             id: 'hills',
             type: 'hillshade',
             source: 'hillshadeSource',
-            paint: { 'hillshade-shadow-color': '#1e2433', 'hillshade-exaggeration': 0.55 }
+            paint: {
+              'hillshade-shadow-color': '#111827',
+              'hillshade-highlight-color': '#ffffff',
+              'hillshade-accent-color': '#374151',
+              'hillshade-exaggeration': 0.55,
+              'hillshade-illumination-direction': 315
+            }
           }
         ],
         terrain: { source: 'terrainSource', exaggeration: 1.5 }
@@ -364,27 +491,88 @@ namespace DEM2Tile.Services
     });
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
 
     map.on('load', () => {
-      map.fitBounds(bounds, { padding: 40, pitch: 55, bearing: -20, duration: 800 });
+      map.fitBounds(bounds, { padding: 40, pitch: 58, bearing: -20, duration: 900 });
+      document.getElementById('zoomVal').textContent = map.getZoom().toFixed(2);
     });
 
+    map.on('zoom', () => {
+      document.getElementById('zoomVal').textContent = map.getZoom().toFixed(2);
+    });
+
+    map.on('mousemove', (e) => {
+      document.getElementById('coordVal').textContent = `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`;
+      const elev = map.queryTerrainElevation(e.lngLat);
+      document.getElementById('elevVal').textContent = (elev !== null && elev !== undefined) ? `${elev.toFixed(1)} m` : '—';
+    });
+
+    // Basemap / Background switcher
+    document.getElementById('basemapSelect').addEventListener('change', (e) => {
+      const val = e.target.value;
+      ['satellite', 'osm', 'topo'].forEach((id) => {
+        map.setLayoutProperty(id, 'visibility', id === val ? 'visible' : 'none');
+      });
+      if (val === 'light') {
+        map.setPaintProperty('bg', 'background-color', '#e5e7eb');
+      } else {
+        map.setPaintProperty('bg', 'background-color', '#11131a');
+      }
+    });
+
+    // Sky atmosphere switcher
+    document.getElementById('skySelect').addEventListener('change', (e) => {
+      map.setSky(SKY_PRESETS[e.target.value]);
+    });
+
+    // Terrain & lighting controls
     document.getElementById('exagSlider').addEventListener('input', (e) => {
       const val = parseFloat(e.target.value);
       document.getElementById('exagVal').textContent = val.toFixed(1) + 'x';
       map.setTerrain({ source: 'terrainSource', exaggeration: val });
     });
 
+    document.getElementById('hillSlider').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      document.getElementById('hillVal').textContent = val.toFixed(2);
+      map.setPaintProperty('hills', 'hillshade-exaggeration', val);
+    });
+
+    document.getElementById('sunSlider').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      document.getElementById('sunVal').textContent = val + '°';
+      map.setPaintProperty('hills', 'hillshade-illumination-direction', val);
+    });
+
     document.getElementById('hillshadeToggle').addEventListener('change', (e) => {
       map.setLayoutProperty('hills', 'visibility', e.target.checked ? 'visible' : 'none');
     });
 
-    document.getElementById('osmToggle').addEventListener('change', (e) => {
-      map.setLayoutProperty('osm', 'visibility', e.target.checked ? 'visible' : 'none');
+    document.getElementById('tileGridToggle').addEventListener('change', (e) => {
+      map.showTileBoundaries = e.target.checked;
     });
 
+    // 2D / 3D toggle
+    let is3D = true;
+    const toggle3DBtn = document.getElementById('toggle3DBtn');
+    toggle3DBtn.addEventListener('click', () => {
+      is3D = !is3D;
+      map.easeTo({ pitch: is3D ? 58 : 0, bearing: is3D ? -20 : 0, duration: 500 });
+      toggle3DBtn.textContent = is3D ? 'Switch to 2D' : 'Switch to 3D';
+    });
+
+    // Fit bounds
     document.getElementById('fitBtn').addEventListener('click', () => {
-      map.fitBounds(bounds, { padding: 40, pitch: 55, bearing: -20, duration: 700 });
+      map.fitBounds(bounds, { padding: 40, pitch: is3D ? 58 : 0, bearing: is3D ? -20 : 0, duration: 700 });
+    });
+
+    // Collapse HUD
+    const hud = document.getElementById('hud');
+    const collapseBtn = document.getElementById('collapseBtn');
+    collapseBtn.addEventListener('click', () => {
+      hud.classList.toggle('collapsed');
+      collapseBtn.textContent = hud.classList.contains('collapsed') ? '+' : '−';
     });
   </script>
 </body>
