@@ -40,6 +40,14 @@ namespace DEM2Tile.Services
 
         public string Start(TerrainPreviewConfig config)
         {
+            _config = config;
+
+            // Reuse existing listener and port if already running
+            if (_listener != null && _listener.IsListening && _port > 0)
+            {
+                return $"http://127.0.0.1:{_port}/";
+            }
+
             Stop();
             _config = config;
             _port = GetFreeTcpPort();
@@ -62,6 +70,7 @@ namespace DEM2Tile.Services
             _cts?.Dispose();
             _cts = null;
             _port = 0;
+            try { SqliteConnection.ClearAllPools(); } catch { }
         }
 
         public void Dispose() => Stop();
@@ -176,7 +185,8 @@ namespace DEM2Tile.Services
                 var csb = new SqliteConnectionStringBuilder
                 {
                     DataSource = cfg.OutputPath,
-                    Mode = SqliteOpenMode.ReadOnly
+                    Mode = SqliteOpenMode.ReadOnly,
+                    Pooling = false
                 };
                 using var conn = new SqliteConnection(csb.ConnectionString);
                 conn.Open();

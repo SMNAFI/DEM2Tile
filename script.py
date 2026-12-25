@@ -5,8 +5,8 @@ import os
 import shutil
 import sqlite3
 import sys
-import tempfile
 import time
+import uuid
 import warnings
 from multiprocessing import Pool
 
@@ -603,6 +603,7 @@ def main():
     parser.add_argument("--meta-name", default="", help="Optional tileset name metadata")
     parser.add_argument("--meta-description", default="", help="Optional tileset description metadata")
     parser.add_argument("--meta-attribution", default="", help="Optional tileset attribution metadata")
+    parser.add_argument("--temp-dir", default="", help="Optional parent directory for temporary staging files")
     parser.add_argument("tiff", help="Input pre-processed warped GeoTIFF/VRT path")
 
     args = parser.parse_args()
@@ -657,7 +658,10 @@ def main():
         if args.format in ("mbtiles", "pmtiles"):
             out_parent = os.path.dirname(os.path.abspath(args.output))
             os.makedirs(out_parent, exist_ok=True)
-            temp_dir = tempfile.mkdtemp(prefix="dem2tile_py_", dir=out_parent)
+            # Use os.makedirs instead of tempfile.mkdtemp so Windows inherits normal folder ACLs
+            staging_root = os.path.abspath(args.temp_dir) if args.temp_dir else out_parent
+            temp_dir = os.path.join(staging_root, f"dem2tile_py_{uuid.uuid4().hex[:12]}")
+            os.makedirs(temp_dir, exist_ok=True)
             temp_archive = os.path.join(temp_dir, os.path.basename(args.output))
 
             with ProgressRGBTiler(outpath=temp_archive, output_mode=args.format, **common_kwargs) as tiler:

@@ -1017,6 +1017,25 @@ namespace DEM2Tile
             KillActiveProcess();
         }
 
+        private static void DeleteDirectoryWithRetry(string path, int maxAttempts = 5, int delayMs = 200)
+        {
+            if (!Directory.Exists(path)) return;
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
+            {
+                try
+                {
+                    if (!Directory.Exists(path)) return;
+                    Directory.Delete(path, true);
+                    return;
+                }
+                catch
+                {
+                    if (attempt < maxAttempts - 1)
+                        Thread.Sleep(delayMs);
+                }
+            }
+        }
+
         private void KillActiveProcess()
         {
             lock (_processLock)
@@ -1138,6 +1157,11 @@ namespace DEM2Tile
             }
 
             SaveCurrentSettings();
+            if (_lastCompletedConfig != null &&
+                string.Equals(_lastCompletedConfig.OutputPath, destination, StringComparison.OrdinalIgnoreCase))
+            {
+                _previewServer.Stop();
+            }
             _cancelRequested = false;
             SetControlsEnabled(false);
             LogConsoleTextBox.Document.Blocks.Clear();
@@ -1287,6 +1311,8 @@ namespace DEM2Tile
                         process.StartInfo.ArgumentList.Add("--meta-attribution");
                         process.StartInfo.ArgumentList.Add(metaAttribution);
                     }
+                    process.StartInfo.ArgumentList.Add("--temp-dir");
+                    process.StartInfo.ArgumentList.Add(tempWorkspace);
                     process.StartInfo.ArgumentList.Add("--output");
                     process.StartInfo.ArgumentList.Add(destination);
                     process.StartInfo.ArgumentList.Add(warpedVrt);
@@ -1323,10 +1349,7 @@ namespace DEM2Tile
                 }
                 finally
                 {
-                    if (Directory.Exists(tempWorkspace))
-                    {
-                        try { Directory.Delete(tempWorkspace, true); } catch { }
-                    }
+                    DeleteDirectoryWithRetry(tempWorkspace);
                 }
             });
 
