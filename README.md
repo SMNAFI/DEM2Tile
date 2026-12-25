@@ -17,7 +17,7 @@ Outputs can be written as `.mbtiles` (SQLite), `.pmtiles`, or a `/z/x/y` XYZ dir
   - **MBTiles (`.mbtiles`):** Batched SQLite writes, `tile_index` unique index, and standard metadata (`bounds`, `center`, `minzoom`, `maxzoom`, `format`, `encoding`, `name`, `description`, `attribution`).
   - **PMTiles (`.pmtiles`):** Single-file cloud-native archive with bounds, zoom headers, and JSON metadata.
   - **XYZ (`/z/x/y.{png|webp}`):** Written directly during tiling without an intermediate archive.
-- **Local 3D preview:** Starts a localhost HTTP server on completion to inspect the generated XYZ, MBTiles, or PMTiles output in MapLibre GL JS with terrain exaggeration and hillshade controls.
+- **Local 3D preview:** Starts a localhost HTTP server on completion to inspect the generated XYZ, MBTiles, or PMTiles output in MapLibre GL JS with sky/atmosphere presets, basemap switcher, terrain exaggeration, hillshade/sun azimuth controls, DEM extent bounding box, and live cursor elevation readout.
 - **UI & environment:** Dark, Light, and System themes, persisted settings (`%LocalAppData%\DEM2Tile\settings.json`), configurable CPU worker count, live throughput/ETA, process-tree cancellation, and an isolated Python virtual environment (`%LocalAppData%\DEM2Tile\.venv`).
 
 ## Pipeline
