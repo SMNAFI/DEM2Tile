@@ -31,6 +31,8 @@ namespace DEM2Tile
         private Process? _activeProcess;
         private readonly object _processLock = new();
         private Stopwatch? _tileStopwatch;
+        private DemInspectionResult? _lastInspection;
+        private int _inspectionVersion = 0;
 
         public MainWindow()
         {
@@ -176,12 +178,17 @@ namespace DEM2Tile
                    ext.Equals(".tiff", StringComparison.OrdinalIgnoreCase);
         }
 
+        private static bool IsTiffOrDirectory(string path)
+        {
+            return IsTiffFile(path) || Directory.Exists(path);
+        }
+
         private bool IsDragAcceptable(DragEventArgs e)
         {
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return false;
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null || files.Length == 0) return false;
-            return files.Any(IsTiffFile);
+            return files.Any(IsTiffOrDirectory);
         }
 
         private bool IsDragAllBad(DragEventArgs e)
@@ -189,7 +196,7 @@ namespace DEM2Tile
             if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return true;
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null || files.Length == 0) return true;
-            return files.All(f => !IsTiffFile(f));
+            return files.All(f => !IsTiffOrDirectory(f));
         }
 
         private void DropZone_DragEnter(object sender, DragEventArgs e)
@@ -270,6 +277,43 @@ namespace DEM2Tile
             e.Handled = true;
         }
 
+        private static (List<string> TiffFiles, int FolderCount, int RejectedCount) ExpandDroppedPaths(IEnumerable<string> paths)
+        {
+            var tiffs = new List<string>();
+            int folders = 0;
+            int rejected = 0;
+
+            foreach (string p in paths)
+            {
+                if (Directory.Exists(p))
+                {
+                    folders++;
+                    try
+                    {
+                        foreach (string file in Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories))
+                        {
+                            if (IsTiffFile(file))
+                                tiffs.Add(file);
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore inaccessible subdirectories
+                    }
+                }
+                else if (IsTiffFile(p))
+                {
+                    tiffs.Add(p);
+                }
+                else
+                {
+                    rejected++;
+                }
+            }
+
+            return (tiffs, folders, rejected);
+        }
+
         private void TifFilesListBox_Drop(object sender, DragEventArgs e)
         {
             _dragEnterCount = 0;
@@ -278,17 +322,26 @@ namespace DEM2Tile
 
             if (_isProcessing || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 
-            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] droppedPaths) return;
 
-            var rejected = files.Where(f => !IsTiffFile(f)).ToList();
-            var accepted = files.Where(f => IsTiffFile(f) && !ContainsFileCaseInsensitive(f)).ToList();
-
-            foreach (var file in accepted)
-                TifFilesListBox.Items.Add(file);
-
-            if (rejected.Count > 0)
+            var (tiffs, folderCount, rejectedCount) = ExpandDroppedPaths(droppedPaths);
+            int addedCount = 0;
+            foreach (string file in tiffs)
             {
-                LogToConsole($"Warning: Skipped {rejected.Count} unsupported file(s) (only .tif/.tiff files are accepted).\n", "LogWarningBrush");
+                if (!ContainsFileCaseInsensitive(file))
+                {
+                    TifFilesListBox.Items.Add(file);
+                    addedCount++;
+                }
+            }
+
+            if (folderCount > 0)
+            {
+                LogToConsole($"Scanned {folderCount} folder(s) and added {addedCount} GeoTIFF file(s).\n", "LogInfoBrush");
+            }
+            if (rejectedCount > 0)
+            {
+                LogToConsole($"Warning: Skipped {rejectedCount} unsupported file(s) (only .tif/.tiff files or folders are accepted).\n", "LogWarningBrush");
             }
 
             e.Handled = true;
@@ -319,6 +372,37 @@ namespace DEM2Tile
             }
         }
 
+        private void AddFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFolderDialog
+            {
+                Title = "Select Folder Containing GeoTIFF Files"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                var (tiffs, _, _) = ExpandDroppedPaths(new[] { dlg.FolderName });
+                int added = 0;
+                foreach (string file in tiffs)
+                {
+                    if (!ContainsFileCaseInsensitive(file))
+                    {
+                        TifFilesListBox.Items.Add(file);
+                        added++;
+                    }
+                }
+
+                if (tiffs.Count == 0)
+                {
+                    AppDialog.ShowInfo(this, "No GeoTIFF Files Found", $"No .tif or .tiff files were found in:\n{dlg.FolderName}");
+                }
+                else
+                {
+                    LogToConsole($"Added {added} GeoTIFF file(s) from '{dlg.FolderName}'.\n", "LogInfoBrush");
+                    UpdateFileControls();
+                }
+            }
+        }
+
         private void RemoveFiles_Click(object sender, RoutedEventArgs e)
         {
             var selected = TifFilesListBox.SelectedItems.Cast<object>().ToList();
@@ -344,25 +428,120 @@ namespace DEM2Tile
 
             if (!hasItems)
             {
-                DatasetSummaryText.Text = "Add GeoTIFF elevation files to begin.";
+                _inspectionVersion++;
+                _lastInspection = null;
+                InspectorStatusText.Text = string.Empty;
+                DatasetSummaryText.Text = "Add GeoTIFF elevation files to inspect CRS, resolution, and bounds.";
                 DatasetSizeText.Text = "0 MB";
+                InspectorMetricsGrid.Visibility = Visibility.Collapsed;
+                InspectorWarningBanner.Visibility = Visibility.Collapsed;
+                ZoomEstimateBar.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var files = TifFilesListBox.Items.Cast<object>().Select(x => x.ToString()!).ToList();
+            DatasetSummaryText.Text = count == 1
+                ? Path.GetFileName(files[0])
+                : $"{count} GeoTIFF files queued for VRT mosaic";
+
+            _ = RunDemInspectionAsync(files);
+        }
+
+        private async Task RunDemInspectionAsync(List<string> files)
+        {
+            int version = ++_inspectionVersion;
+            InspectorStatusText.Text = "Inspecting...";
+
+            DemInspectionResult result = await Task.Run(() => DemInspector.InspectFiles(files, tileSize: 512));
+
+            if (version != _inspectionVersion) return; // Stale result
+
+            _lastInspection = result;
+            InspectorStatusText.Text = string.Empty;
+            DatasetSizeText.Text = FormatFileSize(result.TotalSizeBytes);
+
+            if (result.HasValidGeoMetadata)
+            {
+                InspectorMetricsGrid.Visibility = Visibility.Visible;
+                InspectorCrsText.Text = result.CrsSummary;
+                InspectorResText.Text = result.ResolutionMeters > 0
+                    ? (result.ResolutionMeters >= 1.0 ? $"{result.ResolutionMeters:F1} m/px" : $"{result.ResolutionMeters * 100.0:F1} cm/px")
+                    : "Unknown";
+                InspectorElevText.Text = (result.MinElevation.HasValue && result.MaxElevation.HasValue)
+                    ? $"{result.MinElevation.Value:F0} m .. {result.MaxElevation.Value:F0} m"
+                    : "Unavailable";
+                InspectorNoDataText.Text = result.NoDataSummary;
+                InspectorBoundsText.Text = $"{result.West:F4}, {result.South:F4}, {result.East:F4}, {result.North:F4}";
+
+                RecommendedZoomText.Text = $"Recommended: Z{result.RecommendedMaxZoom}";
+                ZoomEstimateBar.Visibility = Visibility.Visible;
+                UpdateTileCountEstimate();
             }
             else
             {
-                long totalBytes = 0;
-                foreach (var item in TifFilesListBox.Items)
-                {
-                    string? path = item.ToString();
-                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
-                    {
-                        try { totalBytes += new FileInfo(path).Length; } catch { }
-                    }
-                }
-                DatasetSummaryText.Text = count == 1
-                    ? Path.GetFileName(TifFilesListBox.Items[0].ToString()!)
-                    : $"{count} GeoTIFF files queued for VRT mosaic";
-                DatasetSizeText.Text = FormatFileSize(totalBytes);
+                InspectorMetricsGrid.Visibility = Visibility.Collapsed;
+                ZoomEstimateBar.Visibility = Visibility.Collapsed;
             }
+
+            if (!string.IsNullOrWhiteSpace(result.WarningMessage))
+            {
+                InspectorWarningText.Text = result.WarningMessage;
+                InspectorWarningBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                InspectorWarningBanner.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void UpdateTileCountEstimate()
+        {
+            if (ZoomEstimateBar == null) return;
+
+            if (_lastInspection == null || !_lastInspection.HasValidGeoMetadata)
+            {
+                ZoomEstimateBar.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            int minZ = (int)MinZoomSlider.Value;
+            int maxZ = (int)MaxZoomSlider.Value;
+            long estimated = DemInspector.EstimateTileCount(
+                _lastInspection.West,
+                _lastInspection.South,
+                _lastInspection.East,
+                _lastInspection.North,
+                minZ,
+                maxZ);
+
+            bool isLarge = estimated > 50_000;
+            EstimatedTilesText.Text = isLarge
+                ? $"⚠ ~{estimated:N0} tiles (large)"
+                : $"~{estimated:N0} tiles";
+
+            if (isLarge)
+            {
+                EstimatedTilesBadge.SetResourceReference(Border.BackgroundProperty, "WarningBgBrush");
+                EstimatedTilesBadge.SetResourceReference(Border.BorderBrushProperty, "WarningBorderBrush");
+                EstimatedTilesText.SetResourceReference(TextBlock.ForegroundProperty, "WarningTextBrush");
+            }
+            else
+            {
+                EstimatedTilesBadge.SetResourceReference(Border.BackgroundProperty, "InfoBgBrush");
+                EstimatedTilesBadge.SetResourceReference(Border.BorderBrushProperty, "InfoBorderBrush");
+                EstimatedTilesText.SetResourceReference(TextBlock.ForegroundProperty, "InfoTextBrush");
+            }
+        }
+
+        private void ApplyRecommendedZoom_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastInspection == null || !_lastInspection.HasValidGeoMetadata) return;
+            int rec = Math.Clamp(_lastInspection.RecommendedMaxZoom, 0, 20);
+            if (MinZoomSlider.Value > rec)
+                MinZoomSlider.Value = rec;
+            MaxZoomSlider.Value = rec;
+            UpdateTileCountEstimate();
+            LogToConsole($"Applied recommended Max Zoom: Z{rec} (based on {_lastInspection.ResolutionMeters:F1} m/px native resolution).\n", "LogInfoBrush");
         }
 
         private static string FormatFileSize(long bytes)
@@ -387,6 +566,7 @@ namespace DEM2Tile
                 if (sender == MinZoomSlider) MaxZoomSlider.Value = MinZoomSlider.Value;
                 else MinZoomSlider.Value = MaxZoomSlider.Value;
             }
+            UpdateTileCountEstimate();
         }
 
         private void OutputFormat_Changed(object sender, RoutedEventArgs e)
@@ -1066,10 +1246,12 @@ namespace DEM2Tile
             TargetDirTextBox.IsEnabled = enabled;
             OutputFileNameTextBox.IsEnabled = enabled;
             AddFileButton.IsEnabled = enabled;
+            AddFolderButton.IsEnabled = enabled;
             ClearAllButton.IsEnabled = enabled;
             BrowseDirButton.IsEnabled = enabled;
+            ApplyRecommendedZoomButton.IsEnabled = enabled;
 
-            UpdateFileControls();
+            RemoveButton.IsEnabled = enabled && TifFilesListBox.Items.Count > 0 && TifFilesListBox.SelectedItems.Count > 0;
         }
 
         /// <summary>Appends a dynamically theme-colored run to the RichTextBox console with a bounded line cap.</summary>
