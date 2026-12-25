@@ -375,6 +375,7 @@ namespace DEM2Tile.Services
       <input id="sunSlider" type="range" min="0" max="360" step="5" value="315"/>
 
       <label class="check-row"><input id="hillshadeToggle" type="checkbox" checked/><span>Hillshade Shading</span></label>
+      <label class="check-row"><input id="demBoundsToggle" type="checkbox" checked/><span>Show DEM Extent Bounds</span></label>
       <label class="check-row"><input id="tileGridToggle" type="checkbox"/><span>Show Tile Boundaries</span></label>
 
       <div class="btn-row">
@@ -466,6 +467,22 @@ namespace DEM2Tile.Services
             {{sourceDef}},
             encoding: '{{maplibreEncoding}}',
             tileSize: {{cfg.TileSize}}
+          },
+          demBoundsSource: {
+            type: 'geojson',
+            data: {
+              type: 'Feature',
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [{{inv(cfg.West)}}, {{inv(cfg.South)}}],
+                  [{{inv(cfg.East)}}, {{inv(cfg.South)}}],
+                  [{{inv(cfg.East)}}, {{inv(cfg.North)}}],
+                  [{{inv(cfg.West)}}, {{inv(cfg.North)}}],
+                  [{{inv(cfg.West)}}, {{inv(cfg.South)}}]
+                ]
+              }
+            }
           }
         },
         layers: [
@@ -483,6 +500,17 @@ namespace DEM2Tile.Services
               'hillshade-accent-color': '#374151',
               'hillshade-exaggeration': 0.55,
               'hillshade-illumination-direction': 315
+            }
+          },
+          {
+            id: 'dem-bounds-line',
+            type: 'line',
+            source: 'demBoundsSource',
+            paint: {
+              'line-color': '#818cf8',
+              'line-width': 2.2,
+              'line-dasharray': [4, 3],
+              'line-opacity': 0.9
             }
           }
         ],
@@ -547,6 +575,10 @@ namespace DEM2Tile.Services
 
     document.getElementById('hillshadeToggle').addEventListener('change', (e) => {
       map.setLayoutProperty('hills', 'visibility', e.target.checked ? 'visible' : 'none');
+    });
+
+    document.getElementById('demBoundsToggle').addEventListener('change', (e) => {
+      map.setLayoutProperty('dem-bounds-line', 'visibility', e.target.checked ? 'visible' : 'none');
     });
 
     document.getElementById('tileGridToggle').addEventListener('change', (e) => {
