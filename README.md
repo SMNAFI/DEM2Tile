@@ -23,20 +23,20 @@ Outputs can be written as `.mbtiles` (SQLite), `.pmtiles`, or a `/z/x/y` XYZ dir
 ## Pipeline
 
 ```mermaid
-graph TD
-    A[GeoTIFF Files / Folders] --> B[GDAL Inspector: CRS, Bounds, Resolution, Auto-Zoom]
-    B --> C{Multiple Files?}
-    C -- Same CRS --> D[Build VRT -> Warp to EPSG:3857]
-    C -- Mixed CRS --> E[Warp Each to EPSG:3857 -> Build VRT]
-    C -- Single File --> F[Warp to EPSG:3857]
-    D --> G[script.py: Multiprocessing RGB Encoder]
+flowchart TD
+    A["GeoTIFF Files / Folders"] --> B["GDAL Inspector (CRS, Bounds, Resolution, Auto-Zoom)"]
+    B --> C{"Multiple Files?"}
+    C -->|Same CRS| D["Build VRT → Warp to EPSG:3857"]
+    C -->|Mixed CRS| E["Warp Each to EPSG:3857 → Build VRT"]
+    C -->|Single File| F["Warp to EPSG:3857"]
+    D --> G["script.py (Multiprocessing RGB Encoder)"]
     E --> G
     F --> G
-    G --> H{Output Format}
-    H -- MBTiles --> I[.mbtiles with tile_index & metadata]
-    H -- PMTiles --> J[.pmtiles archive]
-    H -- XYZ --> K[/z/x/y.png or .webp]
-    I --> L[Optional: Local MapLibre 3D Preview]
+    G --> H{"Output Format"}
+    H -->|MBTiles| I[".mbtiles with tile_index & metadata"]
+    H -->|PMTiles| J[".pmtiles archive"]
+    H -->|XYZ| K["/z/x/y.png or .webp"]
+    I --> L["Optional: Local MapLibre 3D Preview"]
     J --> L
     K --> L
 ```
