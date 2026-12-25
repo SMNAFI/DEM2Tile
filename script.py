@@ -44,6 +44,14 @@ except ImportError as e:
     sys.exit(1)
 
 
+RESAMPLING_MAP = {
+    "bilinear": Resampling.bilinear,
+    "cubic": Resampling.cubic,
+    "cubicspline": Resampling.cubic_spline,
+    "lanczos": Resampling.lanczos,
+    "nearest": Resampling.nearest,
+}
+
 # Worker process globals (initialized once per worker via _safe_main_worker)
 _worker_src = None
 _worker_args = None
@@ -68,9 +76,21 @@ def _safe_main_worker(inpath, g_work_func, g_args):
     atexit.register(_close_worker_src)
 
 
+def _encode_terrarium(data):
+    """
+    Encode 2D float elevation array (meters) to AWS/Mapzen Terrarium (3, H, W) uint8 RGB.
+    Formula: elevation = (R * 256 + G + B / 256) - 32768
+    """
+    shifted = np.clip(data.astype(np.float64) + 32768.0, 0.0, 65535.99609375)
+    floored = np.floor(shifted)
+    r = np.floor(floored / 256.0).astype(np.uint8)
+    g = (floored % 256.0).astype(np.uint8)
+    b = np.floor((shifted - floored) * 256.0).astype(np.uint8)
+    return np.stack([r, g, b], axis=0)
+
+
 def _encode_tile_image(rgb_data, image_format):
     """Encode a (3, H, W) uint8 RGB array to lossless PNG or lossless WebP bytes via Pillow."""
-    # Transpose (3, H, W) -> (H, W, 3)
     img = Image.fromarray(np.moveaxis(rgb_data, 0, 2), mode="RGB")
     with io.BytesIO() as buf:
         if image_format == "webp":
@@ -83,14 +103,17 @@ def _encode_tile_image(rgb_data, image_format):
 def _safe_tile_worker(tile):
     """
     Reproject a single Web Mercator tile from the open DEM source,
-    clean/clamp NoData values to avoid 24-bit RGB wraparound artifacts,
-    and encode to Terrain-RGB PNG/WebP bytes.
+    optionally skip 100%-NoData tiles, clean/clamp NoData values,
+    and encode to Terrain-RGB or Terrarium PNG/WebP bytes.
     """
     x, y, z = tile
     tile_size = _worker_args["tile_size"]
+    encoding = _worker_args["encoding"]
     base_val = _worker_args["base_val"]
     interval = _worker_args["interval"]
     nodata_fill = _worker_args["nodata_fill"]
+    skip_empty = _worker_args["skip_empty"]
+    resampling = RESAMPLING_MAP.get(_worker_args["resampling"], Resampling.bilinear)
     image_format = _worker_args["image_format"]
 
     b = mercantile.xy_bounds(x, y, z)
@@ -103,29 +126,36 @@ def _safe_tile_worker(tile):
         "dst_transform": toaffine,
         "dst_crs": "EPSG:3857",
         "dst_nodata": np.nan,
-        "resampling": Resampling.bilinear,
+        "resampling": resampling,
     }
     if _worker_src.nodata is not None:
         reproject_kwargs["src_nodata"] = _worker_src.nodata
 
     reproject(rasterio.band(_worker_src, 1), out, **reproject_kwargs)
 
-    # Replace NaN/Inf with nodata_fill and clamp to valid 24-bit RGB encoding range
-    max_val = base_val + ((256**3) - 1) * interval
     invalid_mask = ~np.isfinite(out)
+    if skip_empty and np.all(invalid_mask):
+        return tile, None
+
     if np.any(invalid_mask):
         out[invalid_mask] = nodata_fill
-    np.clip(out, base_val, max_val, out=out)
 
-    rgb = data_to_rgb(out, base_val, interval)
+    if encoding == "terrarium":
+        rgb = _encode_terrarium(out)
+    else:
+        max_val = base_val + ((256**3) - 1) * interval
+        np.clip(out, base_val, max_val, out=out)
+        rgb = data_to_rgb(out, base_val, interval)
+
     return tile, _encode_tile_image(rgb, image_format)
 
 
 class ProgressRGBTiler(RGBTiler):
     """
-    High-performance Terrain-RGB tiler supporting:
+    High-performance Terrain-RGB / Terrarium tiler supporting:
     - Direct MBTiles output with WAL/batched commits, tile_index, and full MBTiles 1.3 metadata
     - Direct XYZ directory output without intermediate SQLite storage
+    - Configurable encoding, tile size, resampling, NoData fill, and empty tile skipping
     - Safe multiprocessing teardown and throttled progress reporting
     """
 
@@ -140,8 +170,14 @@ class ProgressRGBTiler(RGBTiler):
         bounding_tile=None,
         format="png",
         output_mode="mbtiles",
+        encoding="mapbox",
         tile_size=512,
+        resampling="bilinear",
         nodata_fill=0.0,
+        skip_empty=False,
+        meta_name="",
+        meta_description="",
+        meta_attribution="",
         **kwargs,
     ):
         super().__init__(
@@ -156,12 +192,19 @@ class ProgressRGBTiler(RGBTiler):
             **kwargs,
         )
         self.output_mode = output_mode
+        self.encoding = encoding
+        self.meta_name = meta_name
+        self.meta_description = meta_description
+        self.meta_attribution = meta_attribution
         self.run_function = _safe_tile_worker
         self.global_args = {
+            "encoding": encoding,
             "base_val": float(base_val),
             "interval": float(interval),
             "tile_size": int(tile_size),
+            "resampling": resampling,
             "nodata_fill": float(nodata_fill),
+            "skip_empty": bool(skip_empty),
             "image_format": self.image_format,
         }
         self.pool = None
@@ -170,7 +213,6 @@ class ProgressRGBTiler(RGBTiler):
         west, south, east, north = rasterio.warp.transform_bounds(
             src_crs, "EPSG:4326", *bbox, densify_pts=21
         )
-        # Clamp to valid Web Mercator / WGS84 bounds
         west = max(-180.0, min(180.0, west))
         east = max(-180.0, min(180.0, east))
         south = max(-85.05112878, min(85.05112878, south))
@@ -237,19 +279,25 @@ class ProgressRGBTiler(RGBTiler):
         completed_cleanly = False
         created_dirs = set()
         last_report = 0.0
+        skipped = 0
+        written = 0
 
         try:
             processed = 0
             for tile, contents in self.pool.imap_unordered(self.run_function, tiles):
-                x, y, z = tile
-                z_x_dir = os.path.join(self.outpath, str(z), str(x))
-                if z_x_dir not in created_dirs:
-                    os.makedirs(z_x_dir, exist_ok=True)
-                    created_dirs.add(z_x_dir)
+                if contents is None:
+                    skipped += 1
+                else:
+                    x, y, z = tile
+                    z_x_dir = os.path.join(self.outpath, str(z), str(x))
+                    if z_x_dir not in created_dirs:
+                        os.makedirs(z_x_dir, exist_ok=True)
+                        created_dirs.add(z_x_dir)
 
-                tile_path = os.path.join(z_x_dir, f"{y}.{self.image_format}")
-                with open(tile_path, "wb") as f:
-                    f.write(contents)
+                    tile_path = os.path.join(z_x_dir, f"{y}.{self.image_format}")
+                    with open(tile_path, "wb") as f:
+                        f.write(contents)
+                    written += 1
 
                 processed += 1
                 now = time.monotonic()
@@ -257,6 +305,8 @@ class ProgressRGBTiler(RGBTiler):
                     print(f"TILE_PROCESSED: {processed}/{total_tiles}", flush=True)
                     last_report = now
 
+            if skipped > 0:
+                print(f"Written {written} tiles, skipped {skipped} empty (100% NoData) tiles.", flush=True)
             completed_cleanly = True
         finally:
             self._shutdown_pool(completed_cleanly)
@@ -271,8 +321,19 @@ class ProgressRGBTiler(RGBTiler):
         center_lat = (south + north) / 2.0
         center_zoom = self.min_z
 
+        name = self.meta_name.strip() if self.meta_name else os.path.splitext(os.path.basename(self.outpath))[0]
+        description = (
+            self.meta_description.strip()
+            if self.meta_description
+            else f"Terrain elevation tiles ({self.encoding}) generated by DEM2Tile"
+        )
+        attribution = self.meta_attribution.strip() if self.meta_attribution else ""
+
         conn = sqlite3.connect(self.outpath)
         completed_cleanly = False
+        skipped = 0
+        written = 0
+
         try:
             cur = conn.cursor()
             cur.execute("PRAGMA synchronous = NORMAL;")
@@ -287,16 +348,20 @@ class ProgressRGBTiler(RGBTiler):
             cur.execute("CREATE TABLE metadata (name text, value text);")
 
             metadata_rows = [
-                ("name", os.path.splitext(os.path.basename(self.outpath))[0]),
-                ("description", "Terrain-RGB elevation tiles generated by DEM2Tile"),
+                ("name", name),
+                ("description", description),
                 ("version", "1.0"),
                 ("type", "baselayer"),
                 ("format", self.image_format),
+                ("encoding", self.encoding),
                 ("bounds", f"{west:.6f},{south:.6f},{east:.6f},{north:.6f}"),
                 ("center", f"{center_lon:.6f},{center_lat:.6f},{center_zoom}"),
                 ("minzoom", str(self.min_z)),
                 ("maxzoom", str(self.max_z)),
             ]
+            if attribution:
+                metadata_rows.append(("attribution", attribution))
+
             cur.executemany(
                 "INSERT INTO metadata (name, value) VALUES (?, ?);",
                 metadata_rows,
@@ -309,21 +374,25 @@ class ProgressRGBTiler(RGBTiler):
             last_report = 0.0
 
             for tile, contents in self.pool.imap_unordered(self.run_function, tiles):
-                x, y, z = tile
-                # MBTiles uses TMS inverse-Y indexing
-                tiley = (1 << z) - 1 - y
+                if contents is None:
+                    skipped += 1
+                else:
+                    x, y, z = tile
+                    # MBTiles uses TMS inverse-Y indexing
+                    tiley = (1 << z) - 1 - y
 
-                cur.execute(
-                    "INSERT INTO tiles "
-                    "(zoom_level, tile_column, tile_row, tile_data) "
-                    "VALUES (?, ?, ?, ?);",
-                    (z, x, tiley, sqlite3.Binary(contents)),
-                )
+                    cur.execute(
+                        "INSERT INTO tiles "
+                        "(zoom_level, tile_column, tile_row, tile_data) "
+                        "VALUES (?, ?, ?, ?);",
+                        (z, x, tiley, sqlite3.Binary(contents)),
+                    )
+                    written += 1
+
+                    if written % batch_size == 0:
+                        conn.commit()
+
                 processed += 1
-
-                if processed % batch_size == 0:
-                    conn.commit()
-
                 now = time.monotonic()
                 if processed == total_tiles or (now - last_report) >= 0.1:
                     print(f"TILE_PROCESSED: {processed}/{total_tiles}", flush=True)
@@ -337,6 +406,9 @@ class ProgressRGBTiler(RGBTiler):
             conn.commit()
             cur.execute("PRAGMA journal_mode = DELETE;")
             conn.commit()
+
+            if skipped > 0:
+                print(f"Written {written} tiles, skipped {skipped} empty (100% NoData) tiles.", flush=True)
             completed_cleanly = True
         finally:
             conn.close()
@@ -442,8 +514,17 @@ def main():
     parser.add_argument("--format", choices=["mbtiles", "xyz"], required=True, help="Output Format")
     parser.add_argument("--output", required=True, help="Output target directory (for XYZ) or filepath (for MBTiles)")
     parser.add_argument("--workers", type=int, default=default_workers, help=f"Number of worker processes (default: {default_workers})")
+    parser.add_argument("--encoding", choices=["mapbox", "terrarium", "custom"], default="mapbox", help="Elevation RGB encoding preset (default: mapbox)")
+    parser.add_argument("--base-val", type=float, default=-10000.0, help="Custom base elevation value (default: -10000.0)")
+    parser.add_argument("--interval", type=float, default=0.1, help="Custom elevation interval/precision (default: 0.1)")
     parser.add_argument("--tile-format", choices=["png", "webp"], default="png", help="Tile image format (default: png)")
+    parser.add_argument("--tile-size", type=int, choices=[256, 512], default=512, help="Tile pixel dimensions (default: 512)")
+    parser.add_argument("--resampling", choices=list(RESAMPLING_MAP.keys()), default="bilinear", help="Resampling method (default: bilinear)")
     parser.add_argument("--nodata-fill", type=float, default=0.0, help="Elevation value (meters) used for NoData pixels (default: 0.0)")
+    parser.add_argument("--skip-empty", action="store_true", help="Skip writing tiles that are 100%% NoData")
+    parser.add_argument("--meta-name", default="", help="Optional tileset name metadata")
+    parser.add_argument("--meta-description", default="", help="Optional tileset description metadata")
+    parser.add_argument("--meta-attribution", default="", help="Optional tileset attribution metadata")
     parser.add_argument("tiff", help="Input pre-processed warped GeoTIFF/VRT path")
 
     args = parser.parse_args()
@@ -460,6 +541,13 @@ def main():
         print("ERROR: --workers must be >= 1.", file=sys.stderr, flush=True)
         sys.exit(2)
 
+    if args.encoding == "custom" and args.interval <= 0:
+        print("ERROR: --interval must be > 0 for custom encoding.", file=sys.stderr, flush=True)
+        sys.exit(2)
+
+    base_val = -10000.0 if args.encoding == "mapbox" else args.base_val
+    interval = 0.1 if args.encoding == "mapbox" else args.interval
+
     print("Validating input GeoTIFF file...", flush=True)
     if not validate_tiff(args.tiff):
         sys.exit(2)
@@ -467,8 +555,25 @@ def main():
     temp_dir = None
     try:
         print(
-            f"Starting RGB matrix encoding engine (workers={args.workers}, tile_format={args.tile_format})...",
+            f"Starting RGB matrix encoding engine (encoding={args.encoding}, workers={args.workers}, tile={args.tile_size}px {args.tile_format}, resampling={args.resampling}, skip_empty={args.skip_empty})...",
             flush=True,
+        )
+
+        common_kwargs = dict(
+            inpath=args.tiff,
+            min_z=args.min_zoom,
+            max_z=args.max_zoom,
+            base_val=base_val,
+            interval=interval,
+            format=args.tile_format,
+            encoding=args.encoding,
+            tile_size=args.tile_size,
+            resampling=args.resampling,
+            nodata_fill=args.nodata_fill,
+            skip_empty=args.skip_empty,
+            meta_name=args.meta_name,
+            meta_description=args.meta_description,
+            meta_attribution=args.meta_attribution,
         )
 
         if args.format == "mbtiles":
@@ -477,17 +582,7 @@ def main():
             temp_dir = tempfile.mkdtemp(prefix="dem2tile_py_", dir=out_parent)
             temp_mbtiles = os.path.join(temp_dir, os.path.basename(args.output))
 
-            with ProgressRGBTiler(
-                inpath=args.tiff,
-                outpath=temp_mbtiles,
-                min_z=args.min_zoom,
-                max_z=args.max_zoom,
-                base_val=-10000.0,
-                interval=0.1,
-                format=args.tile_format,
-                output_mode="mbtiles",
-                nodata_fill=args.nodata_fill,
-            ) as tiler:
+            with ProgressRGBTiler(outpath=temp_mbtiles, output_mode="mbtiles", **common_kwargs) as tiler:
                 tiler.run(processes=args.workers)
 
             print("RGB matrix encoding completed.", flush=True)
@@ -495,17 +590,7 @@ def main():
             os.replace(temp_mbtiles, args.output)
         else:
             os.makedirs(args.output, exist_ok=True)
-            with ProgressRGBTiler(
-                inpath=args.tiff,
-                outpath=args.output,
-                min_z=args.min_zoom,
-                max_z=args.max_zoom,
-                base_val=-10000.0,
-                interval=0.1,
-                format=args.tile_format,
-                output_mode="xyz",
-                nodata_fill=args.nodata_fill,
-            ) as tiler:
+            with ProgressRGBTiler(outpath=args.output, output_mode="xyz", **common_kwargs) as tiler:
                 tiler.run(processes=args.workers)
 
             print("RGB matrix encoding completed.", flush=True)

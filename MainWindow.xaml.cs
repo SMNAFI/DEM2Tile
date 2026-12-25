@@ -40,11 +40,9 @@ namespace DEM2Tile
             ThemeManager.ApplyTheme(ThemeManager.ParseMode(_settings.Theme));
 
             InitializeComponent();
+            WorkersSlider.Maximum = Math.Max(1, Environment.ProcessorCount);
             ApplyLoadedSettings();
             UpdateMaximizeButton();
-
-            int autoWorkers = Math.Max(1, Environment.ProcessorCount - 1);
-            DefaultWorkersText.Text = $"Auto ({autoWorkers} of {Environment.ProcessorCount} logical cores)";
 
             try
             {
@@ -91,6 +89,72 @@ namespace DEM2Tile
                 case AppThemeMode.Light: ThemeLightRadio.IsChecked = true; break;
                 default: ThemeDarkRadio.IsChecked = true; break;
             }
+
+            // Phase 3 settings
+            SelectComboByTag(EncodingPresetCombo, _settings.EncodingPreset);
+            CustomBaseValTextBox.Text = _settings.CustomBaseVal.ToString("G", CultureInfo.InvariantCulture);
+            CustomIntervalTextBox.Text = _settings.CustomInterval.ToString("G", CultureInfo.InvariantCulture);
+            CustomEncodingPanel.Visibility = string.Equals(_settings.EncodingPreset, "custom", StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible : Visibility.Collapsed;
+
+            if (string.Equals(_settings.TileFormat, "webp", StringComparison.OrdinalIgnoreCase))
+                TileFormatWebpRadio.IsChecked = true;
+            else
+                TileFormatPngRadio.IsChecked = true;
+            UpdateXyzFormatLabel();
+
+            if (_settings.TileSize == 256)
+                TileSize256Radio.IsChecked = true;
+            else
+                TileSize512Radio.IsChecked = true;
+
+            SelectComboByTag(ResamplingCombo, _settings.Resampling);
+            NoDataFillTextBox.Text = _settings.NoDataFill.ToString("G", CultureInfo.InvariantCulture);
+            SkipEmptyTilesCheckBox.IsChecked = _settings.SkipEmptyTiles;
+
+            int maxCores = Math.Max(1, Environment.ProcessorCount);
+            WorkersSlider.Value = Math.Clamp(_settings.WorkerCount, 1, maxCores);
+            UpdateWorkerBadge();
+
+            MetaNameTextBox.Text = _settings.MetaName ?? string.Empty;
+            MetaDescriptionTextBox.Text = _settings.MetaDescription ?? string.Empty;
+            MetaAttributionTextBox.Text = _settings.MetaAttribution ?? string.Empty;
+        }
+
+        private static void SelectComboByTag(ComboBox combo, string? tag)
+        {
+            if (string.IsNullOrWhiteSpace(tag)) return;
+            foreach (var item in combo.Items)
+            {
+                if (item is ComboBoxItem cbi && string.Equals(cbi.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    combo.SelectedItem = cbi;
+                    return;
+                }
+            }
+        }
+
+        private static string GetSelectedComboTag(ComboBox combo, string fallback)
+        {
+            return (combo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? fallback;
+        }
+
+        private int GetSelectedTileSize() => TileSize256Radio?.IsChecked == true ? 256 : 512;
+
+        private string GetSelectedTileFormat() => TileFormatWebpRadio?.IsChecked == true ? "webp" : "png";
+
+        private void UpdateXyzFormatLabel()
+        {
+            if (FormatXyzRadio == null) return;
+            string ext = GetSelectedTileFormat();
+            FormatXyzRadio.Content = $"XYZ Tileset (/z/x/y.{ext})";
+        }
+
+        private void UpdateWorkerBadge()
+        {
+            if (WorkerCountBadgeText == null || WorkersSlider == null) return;
+            int val = (int)WorkersSlider.Value;
+            WorkerCountBadgeText.Text = $"{val} / {Environment.ProcessorCount} cores";
         }
 
         private void SaveCurrentSettings()
@@ -103,6 +167,23 @@ namespace DEM2Tile
             _settings.OutputFormat = FormatMbtilesRadio.IsChecked == true ? "mbtiles" : "xyz";
             _settings.OutputFileName = OutputFileNameTextBox.Text.Trim();
             _settings.TargetDirectory = TargetDirTextBox.Text.Trim();
+
+            _settings.EncodingPreset = GetSelectedComboTag(EncodingPresetCombo, "mapbox");
+            if (double.TryParse(CustomBaseValTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double bVal))
+                _settings.CustomBaseVal = bVal;
+            if (double.TryParse(CustomIntervalTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double iVal) && iVal > 0)
+                _settings.CustomInterval = iVal;
+            _settings.TileFormat = GetSelectedTileFormat();
+            _settings.TileSize = GetSelectedTileSize();
+            _settings.Resampling = GetSelectedComboTag(ResamplingCombo, "bilinear");
+            if (double.TryParse(NoDataFillTextBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double ndVal))
+                _settings.NoDataFill = ndVal;
+            _settings.SkipEmptyTiles = SkipEmptyTilesCheckBox.IsChecked == true;
+            _settings.WorkerCount = (int)WorkersSlider.Value;
+            _settings.MetaName = MetaNameTextBox.Text.Trim();
+            _settings.MetaDescription = MetaDescriptionTextBox.Text.Trim();
+            _settings.MetaAttribution = MetaAttributionTextBox.Text.Trim();
+
             _settings.IsMaximized = WindowState == WindowState.Maximized;
             if (WindowState == WindowState.Normal)
             {
@@ -450,9 +531,10 @@ namespace DEM2Tile
         private async Task RunDemInspectionAsync(List<string> files)
         {
             int version = ++_inspectionVersion;
+            int tileSize = GetSelectedTileSize();
             InspectorStatusText.Text = "Inspecting...";
 
-            DemInspectionResult result = await Task.Run(() => DemInspector.InspectFiles(files, tileSize: 512));
+            DemInspectionResult result = await Task.Run(() => DemInspector.InspectFiles(files, tileSize: tileSize));
 
             if (version != _inspectionVersion) return; // Stale result
 
@@ -575,6 +657,36 @@ namespace DEM2Tile
             MbtilesFileNamePanel.Visibility = FormatMbtilesRadio.IsChecked == true
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        }
+
+        private void EncodingPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CustomEncodingPanel == null || EncodingPresetCombo == null) return;
+            string preset = GetSelectedComboTag(EncodingPresetCombo, "mapbox");
+            CustomEncodingPanel.Visibility = string.Equals(preset, "custom", StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private void TileFormat_Changed(object sender, RoutedEventArgs e)
+        {
+            UpdateXyzFormatLabel();
+        }
+
+        private void TileSize_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_isInitialized || _lastInspection == null || !_lastInspection.HasValidGeoMetadata) return;
+            if (_lastInspection.ResolutionMeters > 0)
+            {
+                double centerLat = (_lastInspection.South + _lastInspection.North) / 2.0;
+                int rec = DemInspector.ComputeRecommendedMaxZoom(_lastInspection.ResolutionMeters, centerLat, GetSelectedTileSize());
+                RecommendedZoomText.Text = $"Recommended: Z{rec}";
+            }
+        }
+
+        private void WorkersSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            UpdateWorkerBadge();
         }
 
         private void BrowseTarget_Click(object sender, RoutedEventArgs e)
@@ -926,6 +1038,38 @@ namespace DEM2Tile
                 destination = targetDir;
             }
 
+            string encodingPreset = GetSelectedComboTag(EncodingPresetCombo, "mapbox");
+            double baseVal = -10000.0;
+            double interval = 0.1;
+            if (string.Equals(encodingPreset, "custom", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!double.TryParse(CustomBaseValTextBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out baseVal) || !double.IsFinite(baseVal))
+                {
+                    AppDialog.ShowWarning(this, "Invalid Base Value", "Please enter a valid numeric Base Value for custom encoding.");
+                    return;
+                }
+                if (!double.TryParse(CustomIntervalTextBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out interval) || !double.IsFinite(interval) || interval <= 0)
+                {
+                    AppDialog.ShowWarning(this, "Invalid Interval", "Please enter a positive numeric Interval (> 0) for custom encoding.");
+                    return;
+                }
+            }
+
+            if (!double.TryParse(NoDataFillTextBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double noDataFill) || !double.IsFinite(noDataFill))
+            {
+                AppDialog.ShowWarning(this, "Invalid NoData Fill", "Please enter a valid numeric NoData Fill value (in meters).");
+                return;
+            }
+
+            string tileFormat = GetSelectedTileFormat();
+            int tileSize = GetSelectedTileSize();
+            string resampling = GetSelectedComboTag(ResamplingCombo, "bilinear");
+            bool skipEmpty = SkipEmptyTilesCheckBox.IsChecked == true;
+            int workers = Math.Max(1, (int)WorkersSlider.Value);
+            string metaName = MetaNameTextBox.Text.Trim();
+            string metaDescription = MetaDescriptionTextBox.Text.Trim();
+            string metaAttribution = MetaAttributionTextBox.Text.Trim();
+
             string scriptPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "script.py");
             if (!File.Exists(scriptPath))
             {
@@ -985,9 +1129,9 @@ namespace DEM2Tile
                             _ = Dispatcher.BeginInvoke(() =>
                             {
                                 ProgressBarStatusText.Text = "Reprojecting raster to Web Mercator...";
-                                LogToConsole("Reprojecting virtual raster to Web Mercator (EPSG:3857)...\n", "LogInfoBrush");
+                                LogToConsole($"Reprojecting virtual raster to Web Mercator (EPSG:3857, resampling={resampling})...\n", "LogInfoBrush");
                             });
-                            WarpToWebMercator(tempVrt, warpedVrt);
+                            WarpToWebMercator(tempVrt, warpedVrt, resampling);
                             _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster reprojected successfully.\n", "LogSuccessBrush"));
                         }
                         else
@@ -1002,7 +1146,7 @@ namespace DEM2Tile
                             {
                                 if (_cancelRequested) return;
                                 string partVrt = Path.Combine(tempWorkspace, $"part_warped_{i}.vrt");
-                                WarpToWebMercator(rawFiles[i], partVrt);
+                                WarpToWebMercator(rawFiles[i], partVrt, resampling);
                                 warpedParts[i] = partVrt;
                             }
                             _ = Dispatcher.BeginInvoke(() =>
@@ -1019,9 +1163,9 @@ namespace DEM2Tile
                         _ = Dispatcher.BeginInvoke(() =>
                         {
                             ProgressBarStatusText.Text = "Reprojecting raster to Web Mercator...";
-                            LogToConsole("Reprojecting single TIFF to Web Mercator (EPSG:3857)...\n", "LogInfoBrush");
+                            LogToConsole($"Reprojecting single TIFF to Web Mercator (EPSG:3857, resampling={resampling})...\n", "LogInfoBrush");
                         });
-                        WarpToWebMercator(rawFiles[0], warpedVrt);
+                        WarpToWebMercator(rawFiles[0], warpedVrt, resampling);
                         _ = Dispatcher.BeginInvoke(() => LogToConsole("TIFF reprojected successfully.\n", "LogSuccessBrush"));
                     }
 
@@ -1043,6 +1187,44 @@ namespace DEM2Tile
                     process.StartInfo.ArgumentList.Add(maxZoom.ToString(CultureInfo.InvariantCulture));
                     process.StartInfo.ArgumentList.Add("--format");
                     process.StartInfo.ArgumentList.Add(outputFormat);
+                    process.StartInfo.ArgumentList.Add("--workers");
+                    process.StartInfo.ArgumentList.Add(workers.ToString(CultureInfo.InvariantCulture));
+                    process.StartInfo.ArgumentList.Add("--encoding");
+                    process.StartInfo.ArgumentList.Add(encodingPreset);
+                    if (string.Equals(encodingPreset, "custom", StringComparison.OrdinalIgnoreCase))
+                    {
+                        process.StartInfo.ArgumentList.Add("--base-val");
+                        process.StartInfo.ArgumentList.Add(baseVal.ToString("G17", CultureInfo.InvariantCulture));
+                        process.StartInfo.ArgumentList.Add("--interval");
+                        process.StartInfo.ArgumentList.Add(interval.ToString("G17", CultureInfo.InvariantCulture));
+                    }
+                    process.StartInfo.ArgumentList.Add("--tile-format");
+                    process.StartInfo.ArgumentList.Add(tileFormat);
+                    process.StartInfo.ArgumentList.Add("--tile-size");
+                    process.StartInfo.ArgumentList.Add(tileSize.ToString(CultureInfo.InvariantCulture));
+                    process.StartInfo.ArgumentList.Add("--resampling");
+                    process.StartInfo.ArgumentList.Add(resampling);
+                    process.StartInfo.ArgumentList.Add("--nodata-fill");
+                    process.StartInfo.ArgumentList.Add(noDataFill.ToString("G17", CultureInfo.InvariantCulture));
+                    if (skipEmpty)
+                    {
+                        process.StartInfo.ArgumentList.Add("--skip-empty");
+                    }
+                    if (!string.IsNullOrEmpty(metaName))
+                    {
+                        process.StartInfo.ArgumentList.Add("--meta-name");
+                        process.StartInfo.ArgumentList.Add(metaName);
+                    }
+                    if (!string.IsNullOrEmpty(metaDescription))
+                    {
+                        process.StartInfo.ArgumentList.Add("--meta-description");
+                        process.StartInfo.ArgumentList.Add(metaDescription);
+                    }
+                    if (!string.IsNullOrEmpty(metaAttribution))
+                    {
+                        process.StartInfo.ArgumentList.Add("--meta-attribution");
+                        process.StartInfo.ArgumentList.Add(metaAttribution);
+                    }
                     process.StartInfo.ArgumentList.Add("--output");
                     process.StartInfo.ArgumentList.Add(destination);
                     process.StartInfo.ArgumentList.Add(warpedVrt);
@@ -1251,6 +1433,21 @@ namespace DEM2Tile
             BrowseDirButton.IsEnabled = enabled;
             ApplyRecommendedZoomButton.IsEnabled = enabled;
 
+            EncodingPresetCombo.IsEnabled = enabled;
+            CustomBaseValTextBox.IsEnabled = enabled;
+            CustomIntervalTextBox.IsEnabled = enabled;
+            TileFormatPngRadio.IsEnabled = enabled;
+            TileFormatWebpRadio.IsEnabled = enabled;
+            TileSize512Radio.IsEnabled = enabled;
+            TileSize256Radio.IsEnabled = enabled;
+            ResamplingCombo.IsEnabled = enabled;
+            NoDataFillTextBox.IsEnabled = enabled;
+            SkipEmptyTilesCheckBox.IsEnabled = enabled;
+            WorkersSlider.IsEnabled = enabled;
+            MetaNameTextBox.IsEnabled = enabled;
+            MetaDescriptionTextBox.IsEnabled = enabled;
+            MetaAttributionTextBox.IsEnabled = enabled;
+
             RemoveButton.IsEnabled = enabled && TifFilesListBox.Items.Count > 0 && TifFilesListBox.SelectedItems.Count > 0;
         }
 
@@ -1329,7 +1526,7 @@ namespace DEM2Tile
             }
         }
 
-        private static void WarpToWebMercator(string sourceFile, string destWarpedVrt)
+        private static void WarpToWebMercator(string sourceFile, string destWarpedVrt, string resampling = "bilinear")
         {
             using Dataset? srcDs = Gdal.Open(sourceFile, Access.GA_ReadOnly);
             if (srcDs == null)
@@ -1342,7 +1539,7 @@ namespace DEM2Tile
             {
                 "-of", "VRT",
                 "-t_srs", "EPSG:3857",
-                "-r", "bilinear"
+                "-r", resampling
             };
 
             if (srcDs.RasterCount >= 1)

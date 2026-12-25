@@ -225,6 +225,117 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
+        <!-- CheckBox -->
+        <Style TargetType="CheckBox" x:Key="ThemedCheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Themed ComboBox -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ListItemHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ListItemSelectedBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBox" x:Key="ThemedComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton"
+                                          Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          ClickMode="Press">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Border"
+                                                Background="{DynamicResource InputBackgroundBrush}"
+                                                BorderBrush="{DynamicResource InputBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="28"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="1" Text="▾" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="10,6,30,6"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left"/>
+                            <Popup x:Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Border MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        Margin="0,4,0,0"
+                                        Background="{DynamicResource CardBackgroundBrush}"
+                                        BorderBrush="{DynamicResource InputBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6">
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Modern TabControl -->
         <Style TargetType="TabControl" x:Key="StudioTabControl">
             <Setter Property="Background" Value="Transparent"/>
@@ -830,74 +941,140 @@
                                     </ScrollViewer>
                                 </TabItem>
 
-                                <!-- TAB 2: Encoding & Raster (interactive controls wired in Phase 3) -->
+                                <!-- TAB 2: Encoding & Raster -->
                                 <TabItem Header="Encoding &amp; Raster" Style="{StaticResource StudioTabItem}">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <StackPanel Margin="0,4,4,0">
-                                            <Border Background="{DynamicResource ElevatedSurfaceBrush}"
+                                            <!-- Encoding Preset -->
+                                            <TextBlock Text="Elevation Encoding Preset" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                            <ComboBox x:Name="EncodingPresetCombo" Style="{StaticResource ThemedComboBox}" SelectionChanged="EncodingPresetCombo_SelectionChanged" Margin="0,0,0,12">
+                                                <ComboBoxItem Content="Mapbox Terrain-RGB (base=-10000, interval=0.1)" Tag="mapbox" IsSelected="True"/>
+                                                <ComboBoxItem Content="Terrarium (AWS / Mapzen)" Tag="terrarium"/>
+                                                <ComboBoxItem Content="Custom (Base Value + Interval)" Tag="custom"/>
+                                            </ComboBox>
+
+                                            <!-- Custom Base/Interval Parameters -->
+                                            <Border x:Name="CustomEncodingPanel"
+                                                    Background="{DynamicResource ElevatedSurfaceBrush}"
                                                     BorderBrush="{DynamicResource CardBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="8"
-                                                    Padding="16,14">
-                                                <StackPanel>
-                                                    <TextBlock Text="Active Raster &amp; Encoding Profile" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
-                                                    <Grid Margin="0,0,0,8">
-                                                        <TextBlock Text="Encoding Formula" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock Text="Mapbox Terrain-RGB (-10000, 0.1)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
-                                                    </Grid>
-                                                    <Grid Margin="0,0,0,8">
-                                                        <TextBlock Text="Tile Image Format" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock Text="Lossless PNG (512 × 512)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
-                                                    </Grid>
-                                                    <Grid Margin="0,0,0,8">
-                                                        <TextBlock Text="Resampling Filter" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock Text="Bilinear" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
-                                                    </Grid>
-                                                    <Grid>
-                                                        <TextBlock Text="NoData Handling" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock Text="Clamp &amp; Fill 0.0 m" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
-                                                    </Grid>
-                                                </StackPanel>
+                                                    Padding="12,10"
+                                                    Margin="0,0,0,14"
+                                                    Visibility="Collapsed">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="12"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Base Value (m)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                                        <TextBox x:Name="CustomBaseValTextBox" Text="-10000.0"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Interval (precision)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                                        <TextBox x:Name="CustomIntervalTextBox" Text="0.1"/>
+                                                    </StackPanel>
+                                                </Grid>
                                             </Border>
-                                            <TextBlock Text="Configurable encoding presets (Terrarium, Custom), WebP, tile size, resampling, and skip-empty controls will be unlocked in Phase 3."
-                                                       FontSize="11.5"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       TextWrapping="Wrap"
-                                                       Margin="4,12,4,0"/>
+
+                                            <!-- Tile Format & Tile Size -->
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="12"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Tile Image Format" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                    <Border Background="{DynamicResource ElevatedSurfaceBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <RadioButton x:Name="TileFormatPngRadio" Content="PNG" Style="{StaticResource FormRadioButton}" IsChecked="True" GroupName="TileFormatGroup" Margin="0,0,18,0" Checked="TileFormat_Changed"/>
+                                                            <RadioButton x:Name="TileFormatWebpRadio" Content="WebP (Lossless)" Style="{StaticResource FormRadioButton}" GroupName="TileFormatGroup" Checked="TileFormat_Changed"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Tile Pixel Size" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                    <Border Background="{DynamicResource ElevatedSurfaceBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <RadioButton x:Name="TileSize512Radio" Content="512 × 512" Style="{StaticResource FormRadioButton}" IsChecked="True" GroupName="TileSizeGroup" Margin="0,0,18,0" Checked="TileSize_Changed"/>
+                                                            <RadioButton x:Name="TileSize256Radio" Content="256 × 256" Style="{StaticResource FormRadioButton}" GroupName="TileSizeGroup" Checked="TileSize_Changed"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- Resampling & NoData Fill -->
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="12"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Resampling Filter" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                    <ComboBox x:Name="ResamplingCombo" Style="{StaticResource ThemedComboBox}">
+                                                        <ComboBoxItem Content="Bilinear (Recommended)" Tag="bilinear" IsSelected="True"/>
+                                                        <ComboBoxItem Content="Cubic" Tag="cubic"/>
+                                                        <ComboBoxItem Content="Cubic Spline" Tag="cubicspline"/>
+                                                        <ComboBoxItem Content="Lanczos" Tag="lanczos"/>
+                                                        <ComboBoxItem Content="Nearest Neighbor" Tag="nearest"/>
+                                                    </ComboBox>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="NoData Fill Value (m)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                    <TextBox x:Name="NoDataFillTextBox" Text="0.0" ToolTip="Elevation value in meters used to fill NoData pixels"/>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- Skip Empty Tiles -->
+                                            <Border Background="{DynamicResource ElevatedSurfaceBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                                <CheckBox x:Name="SkipEmptyTilesCheckBox" Style="{StaticResource ThemedCheckBox}" Content="Skip empty (100% NoData) tiles to reduce output size"/>
+                                            </Border>
                                         </StackPanel>
                                     </ScrollViewer>
                                 </TabItem>
 
-                                <!-- TAB 3: Metadata & Performance (interactive controls wired in Phase 3) -->
+                                <!-- TAB 3: Metadata & Performance -->
                                 <TabItem Header="Metadata &amp; Performance" Style="{StaticResource StudioTabItem}">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <StackPanel Margin="0,4,4,0">
+                                            <!-- CPU Workers Card -->
                                             <Border Background="{DynamicResource ElevatedSurfaceBrush}"
                                                     BorderBrush="{DynamicResource CardBorderBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="8"
-                                                    Padding="16,14">
+                                                    Padding="14,12"
+                                                    Margin="0,0,0,18">
                                                 <StackPanel>
-                                                    <TextBlock Text="Active Execution &amp; Metadata Profile" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12"/>
                                                     <Grid Margin="0,0,0,8">
-                                                        <TextBlock Text="Worker Processes" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock x:Name="DefaultWorkersText" Text="Auto (CPU cores - 1)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
+                                                        <TextBlock Text="CPU Worker Processes" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                        <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="5" Padding="8,2" HorizontalAlignment="Right">
+                                                            <TextBlock x:Name="WorkerCountBadgeText" Text="Auto" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                                        </Border>
                                                     </Grid>
-                                                    <Grid Margin="0,0,0,8">
-                                                        <TextBlock Text="MBTiles Schema" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock Text="Indexed (MBTiles 1.3 + Bounds/Center)" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
-                                                    </Grid>
-                                                    <Grid>
-                                                        <TextBlock Text="Python Runtime" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5"/>
-                                                        <TextBlock Text="Isolated App-Local .venv" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="Medium" FontSize="12.5" HorizontalAlignment="Right"/>
-                                                    </Grid>
+                                                    <Slider x:Name="WorkersSlider" Minimum="1" Maximum="16" Value="4" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="WorkersSlider_ValueChanged"/>
+                                                    <TextBlock Text="Higher worker counts speed up tiling on multi-core CPUs at the cost of higher RAM usage." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
                                                 </StackPanel>
                                             </Border>
-                                            <TextBlock Text="Custom worker count slider and tileset Name / Description / Attribution fields will be unlocked in Phase 3."
-                                                       FontSize="11.5"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       TextWrapping="Wrap"
-                                                       Margin="4,12,4,0"/>
+
+                                            <!-- MBTiles Metadata -->
+                                            <TextBlock Text="Tileset Metadata (MBTiles)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10"/>
+
+                                            <TextBlock Text="Tileset Name (optional — defaults to filename)" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                            <TextBox x:Name="MetaNameTextBox" Margin="0,0,0,12" ToolTip="MBTiles metadata name"/>
+
+                                            <TextBlock Text="Description" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                            <TextBox x:Name="MetaDescriptionTextBox" Margin="0,0,0,12" ToolTip="MBTiles metadata description"/>
+
+                                            <TextBlock Text="Attribution" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,5"/>
+                                            <TextBox x:Name="MetaAttributionTextBox" ToolTip="e.g. © Copernicus DEM / SRTM"/>
                                         </StackPanel>
                                     </ScrollViewer>
                                 </TabItem>
