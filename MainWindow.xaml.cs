@@ -33,6 +33,8 @@ namespace DEM2Tile
         private Stopwatch? _tileStopwatch;
         private DemInspectionResult? _lastInspection;
         private int _inspectionVersion = 0;
+        private readonly TerrainPreviewServer _previewServer = new();
+        private TerrainPreviewConfig? _lastCompletedConfig;
 
         public MainWindow()
         {
@@ -73,6 +75,8 @@ namespace DEM2Tile
 
             if (string.Equals(_settings.OutputFormat, "xyz", StringComparison.OrdinalIgnoreCase))
                 FormatXyzRadio.IsChecked = true;
+            else if (string.Equals(_settings.OutputFormat, "pmtiles", StringComparison.OrdinalIgnoreCase))
+                FormatPmtilesRadio.IsChecked = true;
             else
                 FormatMbtilesRadio.IsChecked = true;
 
@@ -139,6 +143,13 @@ namespace DEM2Tile
             return (combo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? fallback;
         }
 
+        private string GetSelectedOutputFormat()
+        {
+            if (FormatPmtilesRadio?.IsChecked == true) return "pmtiles";
+            if (FormatXyzRadio?.IsChecked == true) return "xyz";
+            return "mbtiles";
+        }
+
         private int GetSelectedTileSize() => TileSize256Radio?.IsChecked == true ? 256 : 512;
 
         private string GetSelectedTileFormat() => TileFormatWebpRadio?.IsChecked == true ? "webp" : "png";
@@ -164,7 +175,7 @@ namespace DEM2Tile
             _settings.Theme = ThemeManager.CurrentMode.ToString();
             _settings.MinZoom = (int)MinZoomSlider.Value;
             _settings.MaxZoom = (int)MaxZoomSlider.Value;
-            _settings.OutputFormat = FormatMbtilesRadio.IsChecked == true ? "mbtiles" : "xyz";
+            _settings.OutputFormat = GetSelectedOutputFormat();
             _settings.OutputFileName = OutputFileNameTextBox.Text.Trim();
             _settings.TargetDirectory = TargetDirTextBox.Text.Trim();
 
@@ -201,6 +212,7 @@ namespace DEM2Tile
         private void Window_Closing(object? sender, CancelEventArgs e)
         {
             SaveCurrentSettings();
+            _previewServer.Dispose();
 
             if (_isProcessing)
             {
@@ -654,9 +666,18 @@ namespace DEM2Tile
         private void OutputFormat_Changed(object sender, RoutedEventArgs e)
         {
             if (MbtilesFileNamePanel == null || FormatMbtilesRadio == null) return;
-            MbtilesFileNamePanel.Visibility = FormatMbtilesRadio.IsChecked == true
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            string fmt = GetSelectedOutputFormat();
+            bool isArchive = fmt == "mbtiles" || fmt == "pmtiles";
+            MbtilesFileNamePanel.Visibility = isArchive ? Visibility.Visible : Visibility.Collapsed;
+
+            if (isArchive && OutputFileNameTextBox != null)
+            {
+                string current = OutputFileNameTextBox.Text.Trim();
+                if (fmt == "pmtiles" && current.EndsWith(".mbtiles", StringComparison.OrdinalIgnoreCase))
+                    OutputFileNameTextBox.Text = current[..^".mbtiles".Length] + ".pmtiles";
+                else if (fmt == "mbtiles" && current.EndsWith(".pmtiles", StringComparison.OrdinalIgnoreCase))
+                    OutputFileNameTextBox.Text = current[..^".pmtiles".Length] + ".mbtiles";
+            }
         }
 
         private void EncodingPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -893,7 +914,7 @@ namespace DEM2Tile
         {
             var (exitCode, _, _) = await RunProcessCaptureAsync(
                 pythonExe,
-                new[] { "-c", "import rasterio, rio_rgbify.mbtiler, mercantile, riomucho, PIL, numpy" });
+                new[] { "-c", "import rasterio, rio_rgbify.mbtiler, mercantile, riomucho, PIL, numpy, pmtiles" });
             return exitCode == 0;
         }
 
@@ -928,6 +949,7 @@ namespace DEM2Tile
                     process.StartInfo.ArgumentList.Add("rio-mucho");
                     process.StartInfo.ArgumentList.Add("Pillow");
                     process.StartInfo.ArgumentList.Add("numpy");
+                    process.StartInfo.ArgumentList.Add("pmtiles");
                 }
 
                 process.Start();
@@ -948,6 +970,42 @@ namespace DEM2Tile
         #endregion
 
         #region Asynchronous Engine Execution
+
+        private void OpenOutputFolder_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastCompletedConfig == null) return;
+            try
+            {
+                string path = _lastCompletedConfig.OutputPath;
+                if (File.Exists(path))
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                }
+                else if (Directory.Exists(path))
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+                }
+            }
+            catch (Exception ex)
+            {
+                AppDialog.ShowError(this, "Explorer Error", $"Could not open output folder:\n{ex.Message}");
+            }
+        }
+
+        private void Preview3D_Click(object sender, RoutedEventArgs e)
+        {
+            if (_lastCompletedConfig == null) return;
+            try
+            {
+                string url = _previewServer.Start(_lastCompletedConfig);
+                LogToConsole($"3D Terrain Preview server started at {url}\n", "LogInfoBrush");
+                OpenUrl(url);
+            }
+            catch (Exception ex)
+            {
+                AppDialog.ShowError(this, "Preview Error", $"Could not start 3D terrain preview:\n{ex.Message}");
+            }
+        }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1004,19 +1062,21 @@ namespace DEM2Tile
                 return;
             }
 
-            bool isMbtiles = FormatMbtilesRadio.IsChecked == true;
+            string outputFormat = GetSelectedOutputFormat();
+            bool isArchive = outputFormat == "mbtiles" || outputFormat == "pmtiles";
             string destination;
-            if (isMbtiles)
+            if (isArchive)
             {
+                string ext = outputFormat == "pmtiles" ? ".pmtiles" : ".mbtiles";
                 string fileName = OutputFileNameTextBox.Text.Trim();
                 if (string.IsNullOrWhiteSpace(fileName))
-                    fileName = "output.mbtiles";
-                if (!fileName.EndsWith(".mbtiles", StringComparison.OrdinalIgnoreCase))
-                    fileName += ".mbtiles";
+                    fileName = "output" + ext;
+                if (!fileName.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
+                    fileName += ext;
 
                 if (fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 {
-                    AppDialog.ShowWarning(this, "Invalid Filename", "The MBTiles filename contains invalid characters.");
+                    AppDialog.ShowWarning(this, "Invalid Filename", $"The {outputFormat.ToUpperInvariant()} filename contains invalid characters.");
                     return;
                 }
                 destination = Path.Combine(targetDir, fileName);
@@ -1095,7 +1155,9 @@ namespace DEM2Tile
 
             int minZoom = (int)MinZoomSlider.Value;
             int maxZoom = (int)MaxZoomSlider.Value;
-            string outputFormat = isMbtiles ? "mbtiles" : "xyz";
+            OpenOutputButton.Visibility = Visibility.Collapsed;
+            Preview3DButton.Visibility = Visibility.Collapsed;
+            _lastCompletedConfig = null;
 
             string tempWorkspace = Path.Combine(targetDir, $"temp_workspace_cs_{Guid.NewGuid():N}");
             string tempVrt = Path.Combine(tempWorkspace, "temp_dataset.vrt");
@@ -1283,10 +1345,28 @@ namespace DEM2Tile
                 ProgressBarStatusText.Text = "Process finished successfully!";
                 LogToConsole($"Total time elapsed: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", "LogMutedBrush");
                 LogToConsole("--- Elevation Data Successfully Converted to RGB Terrain Tiles! ---\n", "LogSuccessBrush");
+
+                _lastCompletedConfig = new TerrainPreviewConfig
+                {
+                    OutputFormat = outputFormat,
+                    OutputPath = destination,
+                    TileFormat = tileFormat,
+                    Encoding = encodingPreset,
+                    TileSize = tileSize,
+                    MinZoom = minZoom,
+                    MaxZoom = maxZoom,
+                    West = _lastInspection?.HasValidGeoMetadata == true ? _lastInspection.West : -180,
+                    South = _lastInspection?.HasValidGeoMetadata == true ? _lastInspection.South : -85,
+                    East = _lastInspection?.HasValidGeoMetadata == true ? _lastInspection.East : 180,
+                    North = _lastInspection?.HasValidGeoMetadata == true ? _lastInspection.North : 85
+                };
+                OpenOutputButton.Visibility = Visibility.Visible;
+                Preview3DButton.Visibility = Visibility.Visible;
+
                 AppDialog.ShowSuccess(
                     this,
                     "Generation Complete",
-                    $"Elevation data successfully converted to Terrain-RGB tiles.\n\nOutput: {destination}\nElapsed: {stopwatch.Elapsed.TotalSeconds:F2}s");
+                    $"Elevation data successfully converted to Terrain-RGB tiles.\n\nOutput: {destination}\nElapsed: {stopwatch.Elapsed.TotalSeconds:F2}s\n\nUse 'Open Folder' or 'Preview 3D' in the bottom bar to inspect the result.");
             }
             else
             {
@@ -1424,6 +1504,7 @@ namespace DEM2Tile
             MinZoomSlider.IsEnabled = enabled;
             MaxZoomSlider.IsEnabled = enabled;
             FormatMbtilesRadio.IsEnabled = enabled;
+            FormatPmtilesRadio.IsEnabled = enabled;
             FormatXyzRadio.IsEnabled = enabled;
             TargetDirTextBox.IsEnabled = enabled;
             OutputFileNameTextBox.IsEnabled = enabled;

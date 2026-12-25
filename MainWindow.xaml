@@ -915,7 +915,8 @@
                                                     Padding="14,11"
                                                     Margin="0,0,0,18">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <RadioButton x:Name="FormatMbtilesRadio" Content="MBTiles (.mbtiles)" Style="{StaticResource FormRadioButton}" IsChecked="True" GroupName="FormatGroup" Margin="0,0,26,0" Checked="OutputFormat_Changed"/>
+                                                    <RadioButton x:Name="FormatMbtilesRadio" Content="MBTiles (.mbtiles)" Style="{StaticResource FormRadioButton}" IsChecked="True" GroupName="FormatGroup" Margin="0,0,22,0" Checked="OutputFormat_Changed"/>
+                                                    <RadioButton x:Name="FormatPmtilesRadio" Content="PMTiles (.pmtiles)" Style="{StaticResource FormRadioButton}" GroupName="FormatGroup" Margin="0,0,22,0" Checked="OutputFormat_Changed"/>
                                                     <RadioButton x:Name="FormatXyzRadio" Content="XYZ Tileset (/z/x/y.png)" Style="{StaticResource FormRadioButton}" GroupName="FormatGroup" Checked="OutputFormat_Changed"/>
                                                 </StackPanel>
                                             </Border>
@@ -932,10 +933,10 @@
                                                 <Button x:Name="BrowseDirButton" Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Click="BrowseTarget_Click" Padding="14,7"/>
                                             </Grid>
 
-                                            <!-- Custom MBTiles Filename -->
+                                            <!-- Custom Archive Filename (MBTiles / PMTiles) -->
                                             <StackPanel x:Name="MbtilesFileNamePanel" Margin="0,0,0,8">
-                                                <TextBlock Text="MBTiles Filename" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
-                                                <TextBox x:Name="OutputFileNameTextBox" Text="output.mbtiles" ToolTip="Filename for the generated MBTiles file"/>
+                                                <TextBlock x:Name="ArchiveFileNameLabel" Text="Archive Filename" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                                                <TextBox x:Name="OutputFileNameTextBox" Text="output.mbtiles" ToolTip="Filename for the generated MBTiles or PMTiles archive"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </ScrollViewer>
@@ -1154,6 +1155,8 @@
 
                         <!-- Action Buttons -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="OpenOutputButton" Content="Open Folder" Style="{StaticResource SecondaryButton}" Click="OpenOutputFolder_Click" Height="40" FontSize="12.5" Padding="14,0" Margin="0,0,8,0" Visibility="Collapsed"/>
+                            <Button x:Name="Preview3DButton" Content="Preview 3D" Style="{StaticResource SecondaryButton}" Click="Preview3D_Click" Height="40" FontSize="12.5" Padding="14,0" Margin="0,0,10,0" Visibility="Collapsed"/>
                             <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource DangerButton}" Click="CancelButton_Click" Height="40" FontSize="13.5" Padding="18,0" Margin="0,0,10,0" Visibility="Collapsed"/>
                             <Button x:Name="GenerateButton" Content="Generate TerrainRGB Tiles" Style="{StaticResource PrimaryButton}" Click="GenerateButton_Click" Height="40" FontSize="13.5" Padding="22,0" IsEnabled="False"/>
                         </StackPanel>
