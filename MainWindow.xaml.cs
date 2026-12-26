@@ -1,6 +1,7 @@
 using DEM2Tile.Dialogs;
 using DEM2Tile.Services;
 using Microsoft.Win32;
+using Serilog;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -31,6 +32,8 @@ namespace DEM2Tile
         private Process? _activeProcess;
         private readonly object _processLock = new();
         private Stopwatch? _tileStopwatch;
+        private Stopwatch? _pythonStartStopwatch;
+        private bool _firstTileLogged = false;
         private DemInspectionResult? _lastInspection;
         private int _inspectionVersion = 0;
         private readonly TerrainPreviewServer _previewServer = new();
@@ -48,11 +51,14 @@ namespace DEM2Tile
 
             try
             {
+                var gdalSw = Stopwatch.StartNew();
                 MaxRev.Gdal.Core.GdalBase.ConfigureAll();
                 Gdal.AllRegister();
+                Log.Debug("GDAL initialized in {ElapsedMs} ms", gdalSw.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {
+                Log.Error(ex, "Failed to initialize GDAL library");
                 AppDialog.ShowError(this, "GDAL Initialization Error", $"Failed to initialize GDAL library:\n{ex.Message}");
             }
 
@@ -1084,6 +1090,7 @@ namespace DEM2Tile
             string outputFormat = GetSelectedOutputFormat();
             bool isArchive = outputFormat == "mbtiles" || outputFormat == "pmtiles";
             string destination;
+            bool willOverwrite = false;
             if (isArchive)
             {
                 string ext = outputFormat == "pmtiles" ? ".pmtiles" : ".mbtiles";
@@ -1099,18 +1106,7 @@ namespace DEM2Tile
                     return;
                 }
                 destination = Path.Combine(targetDir, fileName);
-
-                if (File.Exists(destination))
-                {
-                    bool overwrite = AppDialog.ShowConfirm(
-                        this,
-                        "Overwrite Existing File?",
-                        $"'{fileName}' already exists in the destination folder.\nDo you want to overwrite it?",
-                        confirmText: "Overwrite",
-                        cancelText: "Cancel",
-                        isDanger: true);
-                    if (!overwrite) return;
-                }
+                willOverwrite = File.Exists(destination);
             }
             else
             {
@@ -1156,6 +1152,110 @@ namespace DEM2Tile
                 return;
             }
 
+            int minZoom = (int)MinZoomSlider.Value;
+            int maxZoom = (int)MaxZoomSlider.Value;
+
+            // Build pre-flight configuration review summary
+            int inputCount = TifFilesListBox.Items.Count;
+            long totalSizeBytes = _lastInspection?.TotalSizeBytes ?? 0;
+            if (totalSizeBytes == 0)
+            {
+                foreach (var item in TifFilesListBox.Items)
+                {
+                    string? p = item.ToString();
+                    if (!string.IsNullOrEmpty(p) && File.Exists(p))
+                    {
+                        try { totalSizeBytes += new FileInfo(p).Length; } catch { }
+                    }
+                }
+            }
+
+            string inputSummary = inputCount == 1
+                ? Path.GetFileName(TifFilesListBox.Items[0].ToString() ?? string.Empty)
+                : "VRT mosaic";
+
+            bool hasMeta = _lastInspection?.HasValidGeoMetadata == true;
+            long? estimatedTiles = hasMeta
+                ? DemInspector.EstimateTileCount(
+                    _lastInspection!.West,
+                    _lastInspection.South,
+                    _lastInspection.East,
+                    _lastInspection.North,
+                    minZoom,
+                    maxZoom)
+                : null;
+
+            string crsSummary = hasMeta ? _lastInspection!.CrsSummary : string.Empty;
+            string resolutionSummary = hasMeta && _lastInspection!.ResolutionMeters > 0
+                ? (_lastInspection.ResolutionMeters >= 1.0
+                    ? $"{_lastInspection.ResolutionMeters:F1} m/px"
+                    : $"{_lastInspection.ResolutionMeters * 100.0:F1} cm/px")
+                : string.Empty;
+
+            string formatDisplay = outputFormat switch
+            {
+                "pmtiles" => "PMTiles (.pmtiles)",
+                "xyz" => $"XYZ Tileset (/z/x/y.{tileFormat})",
+                _ => "MBTiles (.mbtiles)"
+            };
+
+            string encodingDisplay = encodingPreset.ToLowerInvariant() switch
+            {
+                "terrarium" => "Terrarium (AWS / Mapzen)",
+                "custom" => $"Custom (base={baseVal.ToString("G", CultureInfo.InvariantCulture)}, interval={interval.ToString("G", CultureInfo.InvariantCulture)})",
+                _ => "Mapbox Terrain-RGB (-10000, 0.1)"
+            };
+
+            string tileImageDisplay = $"{(tileFormat == "webp" ? "WebP (Lossless)" : "PNG (Lossless)")} • {tileSize} × {tileSize} px";
+            string noDataDisplay = $"Fill {noDataFill.ToString("G", CultureInfo.InvariantCulture)} m • Skip empty tiles: {(skipEmpty ? "On" : "Off")}";
+
+            string? metadataSummary = null;
+            if (isArchive)
+            {
+                var metaParts = new List<string>();
+                if (!string.IsNullOrEmpty(metaName)) metaParts.Add($"Name: {metaName}");
+                if (!string.IsNullOrEmpty(metaDescription)) metaParts.Add($"Desc: {metaDescription}");
+                if (!string.IsNullOrEmpty(metaAttribution)) metaParts.Add($"Attr: {metaAttribution}");
+                metadataSummary = metaParts.Count > 0 ? string.Join(" • ", metaParts) : "Default";
+            }
+
+            var preflightWarnings = new List<string>();
+            if (willOverwrite)
+                preflightWarnings.Add($"Existing file will be overwritten: {Path.GetFileName(destination)}");
+            if (estimatedTiles.HasValue && estimatedTiles.Value > 50_000)
+                preflightWarnings.Add($"High tile count (~{estimatedTiles.Value:N0} tiles) — generation may take significant time and disk space.");
+            if (hasMeta && maxZoom > _lastInspection!.RecommendedMaxZoom + 1)
+                preflightWarnings.Add($"Max Zoom (Z{maxZoom}) exceeds native DEM resolution (recommended Z{_lastInspection.RecommendedMaxZoom}).");
+            if (!string.IsNullOrWhiteSpace(_lastInspection?.WarningMessage))
+                preflightWarnings.Add(_lastInspection.WarningMessage);
+
+            var summary = new GenerationSummaryInfo
+            {
+                FileCount = inputCount,
+                TotalSizeText = FormatFileSize(totalSizeBytes),
+                InputSummary = inputSummary,
+                CrsSummary = crsSummary,
+                ResolutionSummary = resolutionSummary,
+                MinZoom = minZoom,
+                MaxZoom = maxZoom,
+                RecommendedMaxZoom = hasMeta ? _lastInspection!.RecommendedMaxZoom : null,
+                EstimatedTiles = estimatedTiles,
+                OutputFormat = formatDisplay,
+                DestinationPath = destination,
+                WillOverwriteExisting = willOverwrite,
+                EncodingSummary = encodingDisplay,
+                TileImageSummary = tileImageDisplay,
+                Resampling = resampling,
+                NoDataSummary = noDataDisplay,
+                Workers = workers,
+                LogicalCores = Environment.ProcessorCount,
+                MetadataSummary = metadataSummary,
+                Warnings = preflightWarnings
+            };
+
+            if (!GenerationSummaryDialog.Show(this, summary))
+                return;
+
             SaveCurrentSettings();
             if (_lastCompletedConfig != null &&
                 string.Equals(_lastCompletedConfig.OutputPath, destination, StringComparison.OrdinalIgnoreCase))
@@ -1173,12 +1273,16 @@ namespace DEM2Tile
 
             var stopwatch = Stopwatch.StartNew();
             _tileStopwatch = null;
+            _pythonStartStopwatch = null;
+            _firstTileLogged = false;
+
+            Log.Information(
+                "Pipeline started: Files={FileCount}, Zoom=Z{MinZoom}..Z{MaxZoom}, Format={Format}, Encoding={Encoding}, Tile={TileSize}px {TileFormat}, Resampling={Resampling}, Workers={Workers}, SkipEmpty={SkipEmpty}, Output={Output}",
+                inputCount, minZoom, maxZoom, outputFormat, encodingPreset, tileSize, tileFormat, resampling, workers, skipEmpty, destination);
 
             LogToConsole($"--- DEM2Tile Elevation Pipeline Launched: {DateTime.Now} ---\n", "LogMutedBrush");
             LogToConsole("Initializing geospatial processing tools...\n", "LogInfoBrush");
 
-            int minZoom = (int)MinZoomSlider.Value;
-            int maxZoom = (int)MaxZoomSlider.Value;
             OpenOutputButton.Visibility = Visibility.Collapsed;
             Preview3DButton.Visibility = Visibility.Collapsed;
             _lastCompletedConfig = null;
@@ -1198,6 +1302,7 @@ namespace DEM2Tile
 
                     if (_cancelRequested) return;
 
+                    var gdalPreprocessSw = Stopwatch.StartNew();
                     if (rawFiles.Length > 1)
                     {
                         if (HaveMatchingCrs(rawFiles))
@@ -1254,6 +1359,7 @@ namespace DEM2Tile
                         WarpToWebMercator(rawFiles[0], warpedVrt, resampling);
                         _ = Dispatcher.BeginInvoke(() => LogToConsole("TIFF reprojected successfully.\n", "LogSuccessBrush"));
                     }
+                    Log.Debug("GDAL VRT/Warp preprocessing finished in {ElapsedMs} ms", gdalPreprocessSw.ElapsedMilliseconds);
 
                     if (_cancelRequested) return;
 
@@ -1324,12 +1430,15 @@ namespace DEM2Tile
 
                     try
                     {
+                        _pythonStartStopwatch = Stopwatch.StartNew();
                         process.Start();
+                        Log.Debug("Spawned Python process (PID={Pid})", process.Id);
                         await Task.WhenAll(
                             ReadPipelineStdoutAsync(process.StandardOutput),
                             ReadPipelineStderrAsync(process.StandardError),
                             process.WaitForExitAsync());
                         pipelineSuccess = !_cancelRequested && process.ExitCode == 0;
+                        Log.Debug("Python process exited with ExitCode={ExitCode} after {ElapsedMs} ms", process.ExitCode, _pythonStartStopwatch.ElapsedMilliseconds);
                     }
                     finally
                     {
@@ -1343,13 +1452,16 @@ namespace DEM2Tile
                 {
                     if (!_cancelRequested)
                     {
+                        Log.Error(ex, "Unhandled exception during tile generation pipeline");
                         _ = Dispatcher.BeginInvoke(() =>
                             LogToConsole($"EXCEPTION: Failed in execution pipeline: {ex.Message}\n", "LogErrorBrush"));
                     }
                 }
                 finally
                 {
+                    var cleanupSw = Stopwatch.StartNew();
                     DeleteDirectoryWithRetry(tempWorkspace);
+                    Log.Debug("Temp workspace cleanup finished in {ElapsedMs} ms", cleanupSw.ElapsedMilliseconds);
                 }
             });
 
@@ -1358,11 +1470,13 @@ namespace DEM2Tile
 
             if (_cancelRequested)
             {
+                Log.Warning("Pipeline cancelled by user after {ElapsedSec:F2}s", stopwatch.Elapsed.TotalSeconds);
                 ProgressBarStatusText.Text = "Cancelled.";
                 LogToConsole($"--- Pipeline cancelled after {stopwatch.Elapsed.TotalSeconds:F2} seconds ---\n", "LogWarningBrush");
             }
             else if (pipelineSuccess)
             {
+                Log.Information("Pipeline completed successfully in {ElapsedSec:F2}s (Output={Output})", stopwatch.Elapsed.TotalSeconds, destination);
                 GenerationProgressBar.Value = GenerationProgressBar.Maximum;
                 ProgressPercentageText.Text = "100%";
                 ProgressBarStatusText.Text = "Process finished successfully!";
@@ -1393,6 +1507,7 @@ namespace DEM2Tile
             }
             else
             {
+                Log.Error("Pipeline failed after {ElapsedSec:F2}s (Output={Output})", stopwatch.Elapsed.TotalSeconds, destination);
                 ProgressBarStatusText.Text = "Execution failed.";
                 LogToConsole($"Total time elapsed before failure: {stopwatch.Elapsed.TotalSeconds:F2} seconds\n", "LogMutedBrush");
                 LogToConsole("--- Failed to Convert Elevation Data to RGB Terrain Tiles. Check logs for details. ---\n", "LogErrorBrush");
@@ -1430,6 +1545,7 @@ namespace DEM2Tile
             {
                 if (_cancelRequested) continue;
                 string l = line;
+                Log.Error("Python stderr: {Line}", l);
                 _ = Dispatcher.BeginInvoke(() =>
                 {
                     if (_cancelRequested) return;
@@ -1471,6 +1587,7 @@ namespace DEM2Tile
                 var match = Regex.Match(line, @"TOTAL_TILES:\s*(\d+)");
                 if (match.Success && int.TryParse(match.Groups[1].Value, out int total))
                 {
+                    Log.Debug("Python reported TOTAL_TILES={TotalTiles} ({StartupMs} ms after spawn)", total, _pythonStartStopwatch?.ElapsedMilliseconds ?? 0);
                     _tileStopwatch = Stopwatch.StartNew();
                     GenerationProgressBar.Maximum = Math.Max(1, total);
                     GenerationProgressBar.Value = 0;
@@ -1486,6 +1603,16 @@ namespace DEM2Tile
                     int.TryParse(match.Groups[1].Value, out int current) &&
                     int.TryParse(match.Groups[2].Value, out int total))
                 {
+                    if (!_firstTileLogged)
+                    {
+                        _firstTileLogged = true;
+                        Log.Debug("First tile batch processed ({Current}/{Total}) in {FirstTileMs} ms after TOTAL_TILES", current, total, _tileStopwatch?.ElapsedMilliseconds ?? 0);
+                    }
+                    if (current == total && _tileStopwatch != null)
+                    {
+                        double rate = _tileStopwatch.Elapsed.TotalSeconds > 0 ? total / _tileStopwatch.Elapsed.TotalSeconds : 0;
+                        Log.Debug("All {Total} tiles processed in {EncodeMs} ms ({Rate:F1} tiles/s)", total, _tileStopwatch.ElapsedMilliseconds, rate);
+                    }
                     GenerationProgressBar.Maximum = Math.Max(1, total);
                     GenerationProgressBar.Value = Math.Min(current, total);
                     double pct = total > 0 ? (double)current / total * 100.0 : 0;
