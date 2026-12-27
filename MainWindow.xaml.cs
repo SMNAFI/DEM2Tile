@@ -1303,6 +1303,7 @@ namespace DEM2Tile
                     if (_cancelRequested) return;
 
                     var gdalPreprocessSw = Stopwatch.StartNew();
+                    string warpSourcePath = warpedVrt;
                     if (rawFiles.Length > 1)
                     {
                         if (HaveMatchingCrs(rawFiles))
@@ -1313,6 +1314,7 @@ namespace DEM2Tile
                                 LogToConsole("Compiling virtual raster dataset (VRT)...\n", "LogInfoBrush");
                             });
                             BuildVrt(tempVrt, rawFiles);
+                            warpSourcePath = tempVrt;
                             _ = Dispatcher.BeginInvoke(() => LogToConsole("Virtual raster dataset compiled successfully.\n", "LogSuccessBrush"));
 
                             if (_cancelRequested) return;
@@ -1346,11 +1348,13 @@ namespace DEM2Tile
                                 LogToConsole("Compiling virtual raster mosaic in EPSG:3857...\n", "LogInfoBrush");
                             });
                             BuildVrt(warpedVrt, warpedParts);
+                            warpSourcePath = warpedVrt;
                             _ = Dispatcher.BeginInvoke(() => LogToConsole("Mixed-CRS mosaic compiled successfully.\n", "LogSuccessBrush"));
                         }
                     }
                     else
                     {
+                        warpSourcePath = rawFiles[0];
                         _ = Dispatcher.BeginInvoke(() =>
                         {
                             ProgressBarStatusText.Text = "Reprojecting raster to Web Mercator...";
@@ -1363,7 +1367,7 @@ namespace DEM2Tile
 
                     if (_cancelRequested) return;
 
-                    string tilerInputPath = PrepareTiledPyramidIfNeeded(warpedVrt, tempWorkspace, resampling, maxZoom, tileSize);
+                    string tilerInputPath = PrepareTiledPyramidIfNeeded(warpSourcePath, warpedVrt, tempWorkspace, resampling, maxZoom, tileSize);
 
                     if (_cancelRequested) return;
 
@@ -1463,9 +1467,13 @@ namespace DEM2Tile
                 }
                 finally
                 {
-                    var cleanupSw = Stopwatch.StartNew();
-                    DeleteDirectoryWithRetry(tempWorkspace);
-                    Log.Debug("Temp workspace cleanup finished in {ElapsedMs} ms", cleanupSw.ElapsedMilliseconds);
+                    string dirToClean = tempWorkspace;
+                    _ = Task.Run(() =>
+                    {
+                        var cleanupSw = Stopwatch.StartNew();
+                        DeleteDirectoryWithRetry(dirToClean, maxAttempts: 10, delayMs: 500);
+                        Log.Debug("Temp workspace cleanup finished in {ElapsedMs} ms", cleanupSw.ElapsedMilliseconds);
+                    });
                 }
             });
 
@@ -1762,6 +1770,7 @@ namespace DEM2Tile
         }
 
         private string PrepareTiledPyramidIfNeeded(
+            string warpSourcePath,
             string warpedVrtPath,
             string tempWorkspace,
             string resampling,
@@ -1782,64 +1791,93 @@ namespace DEM2Tile
                 long totalPixels;
                 double nativeRes;
                 double effectiveRes;
+                double nodata = 0;
+                int hasNoData = 0;
 
-                using (Dataset? ds = Gdal.Open(warpedVrtPath, Access.GA_ReadOnly))
+                // Inspect warped VRT metadata first to decide whether a tiled pyramid is needed
+                using (Dataset? inspectDs = Gdal.Open(warpedVrtPath, Access.GA_ReadOnly))
                 {
-                    if (ds == null || ds.RasterCount < 1) return warpedVrtPath;
+                    if (inspectDs == null || inspectDs.RasterCount < 1) return warpedVrtPath;
 
-                    srcWidth = ds.RasterXSize;
-                    srcHeight = ds.RasterYSize;
+                    srcWidth = inspectDs.RasterXSize;
+                    srcHeight = inspectDs.RasterYSize;
                     totalPixels = (long)srcWidth * srcHeight;
                     if (totalPixels <= overviewThresholdPixels)
                         return warpedVrtPath;
 
                     double[] gt = new double[6];
-                    ds.GetGeoTransform(gt);
+                    inspectDs.GetGeoTransform(gt);
                     nativeRes = Math.Min(Math.Abs(gt[1]), Math.Abs(gt[5]));
 
-                    double maxZoomRes = earthCircumferenceMeters / ((double)tileSize * (1L << maxZoom));
-                    effectiveRes = (nativeRes > 0 && double.IsFinite(nativeRes))
-                        ? Math.Max(nativeRes, maxZoomRes * 0.5)
-                        : 0;
+                    using Band band = inspectDs.GetRasterBand(1);
+                    band.GetNoDataValue(out nodata, out hasNoData);
+                }
 
-                    _ = Dispatcher.BeginInvoke(() =>
+                double maxZoomRes = earthCircumferenceMeters / ((double)tileSize * (1L << maxZoom));
+                effectiveRes = (nativeRes > 0 && double.IsFinite(nativeRes))
+                    ? Math.Max(nativeRes, maxZoomRes * 0.9)
+                    : 0;
+
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    ProgressBarStatusText.Text = "Preparing tiled overview pyramid...";
+                    GenerationProgressBar.Maximum = 100;
+                    GenerationProgressBar.Value = 0;
+                    ProgressPercentageText.Visibility = Visibility.Visible;
+                    ProgressPercentageText.Text = "0%";
+                    LogToConsole($"Large raster detected ({srcWidth}×{srcHeight}, {totalPixels / 1_000_000.0:F1} MP). Preparing tiled overview pyramid...\n", "LogInfoBrush");
+                });
+
+                Gdal.SetConfigOption("GDAL_NUM_THREADS", "ALL_CPUS");
+                Gdal.SetConfigOption("GDAL_CACHEMAX", "256");
+                Gdal.SetConfigOption("COMPRESS_OVERVIEW", "NONE");
+                Gdal.SetConfigOption("BIGTIFF_OVERVIEW", "IF_SAFER");
+                Gdal.SetConfigOption("GDAL_TIFF_OVR_BLOCKSIZE", "256");
+
+                // Step A: Single multi-threaded warp directly from source/VRT into a tiled GeoTIFF
+                var warpSw = Stopwatch.StartNew();
+                using (Dataset? srcDs = Gdal.Open(warpSourcePath, Access.GA_ReadOnly))
+                {
+                    if (srcDs == null || srcDs.RasterCount < 1)
                     {
-                        ProgressBarStatusText.Text = "Preparing tiled overview pyramid...";
-                        GenerationProgressBar.Maximum = 100;
-                        GenerationProgressBar.Value = 0;
-                        ProgressPercentageText.Visibility = Visibility.Visible;
-                        ProgressPercentageText.Text = "0%";
-                        LogToConsole($"Large raster detected ({srcWidth}×{srcHeight}, {totalPixels / 1_000_000.0:F1} MP). Preparing tiled overview pyramid...\n", "LogInfoBrush");
-                    });
+                        string gdalErr = Gdal.GetLastErrorMsg();
+                        Log.Warning("Failed to open warp source '{Path}' ({GdalErr}); falling back to VRT tiling.", warpSourcePath, gdalErr);
+                        return warpedVrtPath;
+                    }
 
-                    Gdal.SetConfigOption("GDAL_NUM_THREADS", "ALL_CPUS");
-                    Gdal.SetConfigOption("GDAL_CACHEMAX", "256");
-                    Gdal.SetConfigOption("COMPRESS_OVERVIEW", "NONE");
-                    Gdal.SetConfigOption("BIGTIFF_OVERVIEW", "IF_SAFER");
-                    Gdal.SetConfigOption("GDAL_TIFF_OVR_BLOCKSIZE", "256");
-
-                    var translateArgs = new List<string>
+                    var warpArgs = new List<string>
                     {
                         "-of", "GTiff",
+                        "-t_srs", "EPSG:3857",
                         "-r", resampling,
+                        "-multi",
+                        "-wo", "NUM_THREADS=ALL_CPUS",
+                        "-wm", "256",
                         "-co", "TILED=YES",
                         "-co", "BLOCKXSIZE=256",
                         "-co", "BLOCKYSIZE=256",
-                        "-co", "BIGTIFF=IF_SAFER",
-                        "-co", "NUM_THREADS=ALL_CPUS"
+                        "-co", "BIGTIFF=IF_SAFER"
                     };
 
                     if (nativeRes > 0 && effectiveRes > nativeRes * 1.05)
                     {
                         string resStr = effectiveRes.ToString("G17", CultureInfo.InvariantCulture);
-                        translateArgs.Add("-tr");
-                        translateArgs.Add(resStr);
-                        translateArgs.Add(resStr);
+                        warpArgs.Add("-tr");
+                        warpArgs.Add(resStr);
+                        warpArgs.Add(resStr);
                     }
 
-                    var ovrSw = Stopwatch.StartNew();
+                    if (hasNoData != 0 && double.IsFinite(nodata))
+                    {
+                        string nodataStr = nodata.ToString("G17", CultureInfo.InvariantCulture);
+                        warpArgs.Add("-srcnodata");
+                        warpArgs.Add(nodataStr);
+                        warpArgs.Add("-dstnodata");
+                        warpArgs.Add(nodataStr);
+                    }
+
                     int lastPct = -1;
-                    int TranslateProgress(double complete, IntPtr message, IntPtr data)
+                    int WarpProgress(double complete, IntPtr message, IntPtr data)
                     {
                         if (_cancelRequested) return 0;
                         int pct = Math.Clamp((int)Math.Round(complete * 75.0), 0, 75);
@@ -1856,28 +1894,27 @@ namespace DEM2Tile
                         return 1;
                     }
 
-                    using var translateOpts = new GDALTranslateOptions(translateArgs.ToArray());
-                    using var translatedDs = Gdal.wrapper_GDALTranslate(pyramidPath, ds, translateOpts, TranslateProgress, null);
+                    using var warpOpts = new GDALWarpAppOptions(warpArgs.ToArray());
+                    using var warpedDs = Gdal.Warp(pyramidPath, new[] { srcDs }, warpOpts, WarpProgress, null);
 
                     if (_cancelRequested)
                     {
-                        Log.Warning("Tiled pyramid preparation cancelled during translate after {ElapsedMs} ms", ovrSw.ElapsedMilliseconds);
+                        Log.Warning("Tiled pyramid preparation cancelled during warp after {ElapsedMs} ms", warpSw.ElapsedMilliseconds);
                         TryDeleteFile(pyramidPath);
                         return warpedVrtPath;
                     }
 
-                    if (translatedDs == null)
+                    if (warpedDs == null)
                     {
                         string gdalErr = Gdal.GetLastErrorMsg();
-                        Log.Warning("Gdal.Translate failed ({GdalErr}); falling back to VRT tiling.", gdalErr);
+                        Log.Warning("Gdal.Warp for tiled pyramid failed ({GdalErr}); falling back to VRT tiling.", gdalErr);
                         TryDeleteFile(pyramidPath);
                         _ = Dispatcher.BeginInvoke(() =>
                             LogToConsole($"Warning: Tiled pyramid preparation failed ({gdalErr}). Falling back to direct VRT tiling.\n", "LogWarningBrush"));
                         return warpedVrtPath;
                     }
-
-                    // translatedDs and ds are explicitly disposed when leaving these using blocks
                 }
+                long warpMs = warpSw.ElapsedMilliseconds;
 
                 // Step B: Reopen tiled GeoTIFF in update mode and build real internal overviews
                 int outWidth;
@@ -1945,11 +1982,12 @@ namespace DEM2Tile
                         }
                     }
                 }
+                long ovrMs = buildSw.ElapsedMilliseconds;
 
                 string levelsText = levels.Count > 0 ? string.Join(", ", levels) : "none";
                 double finalRes = effectiveRes > 0 ? effectiveRes : nativeRes;
-                Log.Debug("Prepared tiled pyramid {OutW}x{OutH} (from {SrcW}x{SrcH}, res={Res:F2}m, overviews=[{Levels}]) in {ElapsedMs} ms",
-                    outWidth, outHeight, srcWidth, srcHeight, finalRes, levelsText, totalSw.ElapsedMilliseconds);
+                Log.Debug("Prepared tiled pyramid {OutW}x{OutH} (from {SrcW}x{SrcH}, res={Res:F2}m, overviews=[{Levels}]) in {TotalMs} ms (warp={WarpMs} ms, ovr={OvrMs} ms)",
+                    outWidth, outHeight, srcWidth, srcHeight, finalRes, levelsText, totalSw.ElapsedMilliseconds, warpMs, ovrMs);
                 _ = Dispatcher.BeginInvoke(() =>
                     LogToConsole($"Tiled pyramid ready ({outWidth}×{outHeight}, overviews=[{levelsText}]) in {totalSw.Elapsed.TotalSeconds:F2}s.\n", "LogSuccessBrush"));
                 return pyramidPath;
