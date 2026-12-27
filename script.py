@@ -53,25 +53,34 @@ RESAMPLING_MAP = {
 }
 
 # Worker process globals (initialized once per worker via _safe_main_worker)
+_worker_env = None
 _worker_src = None
 _worker_args = None
 
 
 def _close_worker_src():
-    """Close worker rasterio dataset cleanly before interpreter shutdown."""
-    global _worker_src
+    """Close worker rasterio dataset and GDAL env cleanly before interpreter shutdown."""
+    global _worker_env, _worker_src
     if _worker_src is not None:
         try:
             _worker_src.close()
         except Exception:
             pass
         _worker_src = None
+    if _worker_env is not None:
+        try:
+            _worker_env.__exit__(None, None, None)
+        except Exception:
+            pass
+        _worker_env = None
 
 
 def _safe_main_worker(inpath, g_work_func, g_args):
     """Initialize rasterio dataset and encoding config in each worker process."""
-    global _worker_src, _worker_args
+    global _worker_env, _worker_src, _worker_args
     _worker_args = g_args
+    _worker_env = rasterio.Env(GDAL_CACHEMAX=64)
+    _worker_env.__enter__()
     _worker_src = rasterio.open(inpath)
     atexit.register(_close_worker_src)
 
@@ -127,6 +136,8 @@ def _safe_tile_worker(tile):
         "dst_crs": "EPSG:3857",
         "dst_nodata": np.nan,
         "resampling": resampling,
+        "warp_mem_limit": 64,
+        "num_threads": 1,
     }
     if _worker_src.nodata is not None:
         reproject_kwargs["src_nodata"] = _worker_src.nodata
@@ -223,6 +234,10 @@ class ProgressRGBTiler(RGBTiler):
         with rasterio.open(self.inpath) as src:
             bbox = list(src.bounds)
             src_crs = src.crs
+            overviews = src.overviews(1) if src.count >= 1 else []
+
+        if overviews:
+            print(f"Using GDAL overview pyramid levels: {overviews}", flush=True)
 
         if self.bounding_tile is None:
             tiles = list(_make_tiles(bbox, src_crs, self.min_z, self.max_z))
@@ -414,9 +429,10 @@ class ProgressRGBTiler(RGBTiler):
 
         try:
             cur = conn.cursor()
-            cur.execute("PRAGMA synchronous = NORMAL;")
-            cur.execute("PRAGMA journal_mode = WAL;")
+            cur.execute("PRAGMA synchronous = OFF;")
+            cur.execute("PRAGMA journal_mode = OFF;")
             cur.execute("PRAGMA temp_store = MEMORY;")
+            cur.execute("PRAGMA cache_size = -32000;")
 
             cur.execute(
                 "CREATE TABLE tiles "
@@ -476,13 +492,11 @@ class ProgressRGBTiler(RGBTiler):
                     print(f"TILE_PROCESSED: {processed}/{total_tiles}", flush=True)
                     last_report = now
 
-            # Finalize index and flush WAL into main database file before moving
+            # Finalize unique tile index before moving the temp archive
             cur.execute(
                 "CREATE UNIQUE INDEX tile_index "
                 "ON tiles (zoom_level, tile_column, tile_row);"
             )
-            conn.commit()
-            cur.execute("PRAGMA journal_mode = DELETE;")
             conn.commit()
 
             if skipped > 0:
