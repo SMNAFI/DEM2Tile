@@ -6,7 +6,7 @@ Outputs can be written as `.mbtiles` (SQLite), `.pmtiles`, or a `/z/x/y` XYZ dir
 
 ## Features
 
-- **Embedded GDAL preprocessing:** Bundles GDAL via NuGet (`MaxRev.Gdal.*`), so no system GDAL/OSGeo4W installation is required. Builds VRT mosaics for multi-file inputs, handles mixed-CRS inputs by warping per file before mosaicking, and reprojects to Web Mercator (`EPSG:3857`) while preserving NoData.
+- **Embedded GDAL preprocessing:** Bundles GDAL via NuGet (`MaxRev.Gdal.*`), so no system GDAL/OSGeo4W installation is required. Builds VRT mosaics for multi-file inputs, handles mixed-CRS inputs by warping per file before mosaicking, and reprojects to Web Mercator (`EPSG:3857`) while preserving NoData. For rasters over 16 MP, automatically builds a temporary multi-threaded tiled GeoTIFF with internal GDAL overviews sized for the target max zoom, and caps per-worker GDAL memory (64 MB) during tiling.
 - **DEM Inspector:** Reads added GeoTIFFs or dropped folders via GDAL to report CRS, WGS84 bounds, native resolution, elevation min/max, NoData values, a recommended max zoom, and live estimated tile count.
 - **Encoding and raster options:**
   - Encoding presets: Mapbox Terrain-RGB (`base=-10000`, `interval=0.1`), AWS/Mapzen Terrarium, or custom base/interval.
@@ -18,7 +18,7 @@ Outputs can be written as `.mbtiles` (SQLite), `.pmtiles`, or a `/z/x/y` XYZ dir
   - **PMTiles (`.pmtiles`):** Single-file cloud-native archive with bounds, zoom headers, and JSON metadata.
   - **XYZ (`/z/x/y.{png|webp}`):** Written directly during tiling without an intermediate archive.
 - **Local 3D preview:** Starts a localhost HTTP server on completion to inspect the generated XYZ, MBTiles, or PMTiles output in MapLibre GL JS with sky/atmosphere presets, basemap switcher, terrain exaggeration, hillshade/sun azimuth controls, DEM extent bounding box, and live cursor elevation readout.
-- **UI & environment:** Dark, Light, and System themes, persisted settings (`%LocalAppData%\DEM2Tile\settings.json`), configurable CPU worker count, live throughput/ETA, process-tree cancellation, and an isolated Python virtual environment (`%LocalAppData%\DEM2Tile\.venv`).
+- **UI & environment:** Dark, Light, and System themes, pre-flight configuration review modal (with overwrite, over-zoom, and high tile-count warnings), persisted settings (`%LocalAppData%\DEM2Tile\settings.json`), rolling daily Serilog file logs at `%LocalAppData%\DEM2Tile\logs\` (`Debug` level in Debug builds, `Error`/`Fatal` only in Release builds), configurable CPU worker count, live throughput/ETA, process-tree cancellation, and an isolated Python virtual environment (`%LocalAppData%\DEM2Tile\.venv`).
 
 ## Pipeline
 
@@ -29,9 +29,10 @@ flowchart TD
     C -->|Same CRS| D["Build VRT → Warp to EPSG:3857"]
     C -->|Mixed CRS| E["Warp Each to EPSG:3857 → Build VRT"]
     C -->|Single File| F["Warp to EPSG:3857"]
-    D --> G["script.py (Multiprocessing RGB Encoder)"]
-    E --> G
-    F --> G
+    D --> P["If > 16 MP: Build Tiled Pyramid & Overviews"]
+    E --> P
+    F --> P
+    P --> G["script.py (Multiprocessing RGB Encoder)"]
     G --> H{"Output Format"}
     H -->|MBTiles| I[".mbtiles with tile_index & metadata"]
     H -->|PMTiles| J[".pmtiles archive"]
@@ -84,6 +85,7 @@ Supported flags:
 - `--nodata-fill`: elevation in meters for NoData pixels (default `0.0`)
 - `--skip-empty`: omit tiles that are 100% NoData
 - `--meta-name`, `--meta-description`, `--meta-attribution`: archive metadata fields
+- `--temp-dir`: optional parent directory for temporary archive staging files
 
 ## License
 
